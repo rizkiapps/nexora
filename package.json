@@ -15,7 +15,8 @@
     "test": "vitest run",
     "postinstall": "prisma generate",
     "typecheck": "tsc --noEmit",
-    "qa:roles": "node scripts/qa-roles.mjs"
+    "qa:roles": "node scripts/qa-roles.mjs",
+    "vercel-build": "prisma migrate deploy && prisma db seed && next build"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -58,23 +58,18 @@ With `SEED_DEMO_DATA=true` the seed also generates ~26,000 **DEMO** invoices (20
 
 ---
 
-## Deploy (Vercel + managed PostgreSQL)
+## Deploy (Vercel + Neon PostgreSQL)
 
-GitHub Pages cannot host NEXORA: it needs a server, sessions and a database.
+GitHub Pages cannot host NEXORA: it needs a server, sessions and a database. Repository: https://github.com/rizkiapps/nexora
 
-1. **Database**: create a PostgreSQL 15+ database on Neon, Supabase, or similar. Copy its connection string.
-2. **Repository**: push this folder to its own GitHub repository (not `rizkiapps.github.io`).
-3. **Vercel**: *New Project* → import the repository. Set environment variables:
-   - `DATABASE_URL` — the managed connection string (with `sslmode=require`)
-   - `SESSION_SECRET` — a fresh random value (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`)
-   - `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` — only needed for the first seed
-   - `SEED_DEMO_DATA=false` — **never seed demo data into production**
-4. **Migrate and seed** once from your machine against the production URL:
-   ```bash
-   DATABASE_URL="<production url>" npm run db:deploy
-   DATABASE_URL="<production url>" SEED_DEMO_DATA=false npm run db:seed
-   ```
-5. Sign in, then change the Super Admin password from *User Management*.
+1. **Vercel** → *Add New → Project* → import `rizkiapps/nexora` (framework: Next.js, defaults are fine). `vercel.json` pins functions to Singapore (`sin1`).
+2. **Database**: in the Vercel project, *Storage → Create → Neon* (region Singapore) and connect it to the project. This sets `DATABASE_URL` (pooled, used by the app) and `DATABASE_URL_UNPOOLED` (direct, used for migrations).
+3. **Environment variables** (Settings → Environment Variables):
+   - `SESSION_SECRET` — a fresh random value: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
+   - `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` — the first Super Admin (≥ 10 chars, letters and numbers)
+   - do **not** set `SEED_DEMO_DATA` (demo data must never reach production)
+4. **Deploy** (or *Redeploy*). The `vercel-build` script runs `prisma migrate deploy`, then the seed (idempotent: permissions, roles, settings, categories, criteria, templates, first Super Admin), then `next build`.
+5. Sign in, change the Super Admin password in *User Management*, then remove `SEED_ADMIN_PASSWORD` (and `SEED_ADMIN_EMAIL`) from Vercel — the seed skips the admin step once one exists.
 
 Secrets are only read on the server. `.env` is git-ignored; only `.env.example` is committed.
 

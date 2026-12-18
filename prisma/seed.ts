@@ -68,7 +68,16 @@ async function seedCategories() {
 async function seedAdmin() {
   const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
-  if (!email || !password) throw new Error("Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in .env");
+  if (!email || !password) {
+    // The seed also runs on every deploy; once a Super Admin exists the seed
+    // variables can be removed from the host.
+    const any = await db.user.count({ where: { role: { code: "SUPER_ADMIN" }, isActive: true } });
+    if (any > 0) {
+      console.log("• Super Admin exists; SEED_ADMIN_* not set, skipping");
+      return;
+    }
+    throw new Error("Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (no Super Admin exists yet)");
+  }
   if (passwordProblems(password).length) throw new Error("SEED_ADMIN_PASSWORD must be ≥10 chars with letters and numbers");
   const role = await db.role.findUniqueOrThrow({ where: { code: "SUPER_ADMIN" } });
   const exists = await db.user.findUnique({ where: { email } });
