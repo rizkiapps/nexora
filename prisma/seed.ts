@@ -11,6 +11,7 @@ import { PrismaClient, StoreScope } from "../src/generated/prisma/client";
 import { hashPassword, passwordProblems } from "../src/lib/auth/password";
 import { ACTIONS, DEFAULT_ROLE_PERMISSIONS, RESOURCES, ROLE_CODES, ROLE_META } from "../src/lib/permissions";
 import { DEFAULT_SETTINGS } from "../src/lib/settings-defaults";
+import { seedDemoSales } from "./seed-demo-sales";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
@@ -148,7 +149,10 @@ async function main() {
   await seedSettings();
   await seedCategories();
   await seedAdmin();
-  if (process.env.SEED_DEMO_DATA === "true") await seedDemo();
+  if (process.env.SEED_DEMO_DATA === "true") {
+    await seedDemo();
+    await seedDemoSales(db);
+  }
 }
 
 main()

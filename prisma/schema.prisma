@@ -85,10 +85,10 @@ model User {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  sessions      Session[]
-  storeAccess   UserStoreAccess[]
-  regionAccess  UserRegionAccess[]
-  auditLogs     AuditLog[]
+  sessions     Session[]
+  storeAccess  UserStoreAccess[]
+  regionAccess UserRegionAccess[]
+  auditLogs    AuditLog[]
 
   @@map("users")
 }
@@ -155,8 +155,11 @@ model Store {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
-  assignments StaffStoreAssignment[]
-  userAccess  UserStoreAccess[]
+  assignments  StaffStoreAssignment[]
+  userAccess   UserStoreAccess[]
+  transactions Transaction[]
+  traffic      DailyTraffic[]
+  targets      SalesTarget[]
 
   @@index([isActive])
   @@map("stores")
@@ -177,8 +180,10 @@ model Staff {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  assignments  StaffStoreAssignment[]
-  user         User?
+  assignments StaffStoreAssignment[]
+  user        User?
+  sales       Transaction[]
+  targets     SalesTarget[]
 
   @@index([isActive])
   @@map("staff")
@@ -205,15 +210,17 @@ model StaffStoreAssignment {
 // ───────────────────────────── Products ─────────────────────────────
 
 model Category {
-  id          String    @id @default(cuid())
-  code        String    @unique
-  name        String    @unique
+  id          String            @id @default(cuid())
+  code        String            @unique
+  name        String            @unique
   description String?
-  sortOrder   Int       @default(0) @map("sort_order")
-  isActive    Boolean   @default(true) @map("is_active")
-  createdAt   DateTime  @default(now()) @map("created_at")
-  updatedAt   DateTime  @updatedAt @map("updated_at")
+  sortOrder   Int               @default(0) @map("sort_order")
+  isActive    Boolean           @default(true) @map("is_active")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
   products    Product[]
+  saleItems   TransactionItem[]
+  targets     SalesTarget[]
 
   @@map("categories")
 }
@@ -225,17 +232,18 @@ enum ProductStatus {
 }
 
 model Product {
-  id          String        @id @default(cuid())
-  sku         String        @unique
+  id          String            @id @default(cuid())
+  sku         String            @unique
   name        String
-  categoryId  String        @map("category_id")
-  category    Category      @relation(fields: [categoryId], references: [id])
+  categoryId  String            @map("category_id")
+  category    Category          @relation(fields: [categoryId], references: [id])
   description String?
-  unitPrice   Decimal       @map("unit_price") @db.Decimal(14, 2)
-  status      ProductStatus @default(ACTIVE)
-  isDemo      Boolean       @default(false) @map("is_demo")
-  createdAt   DateTime      @default(now()) @map("created_at")
-  updatedAt   DateTime      @updatedAt @map("updated_at")
+  unitPrice   Decimal           @map("unit_price") @db.Decimal(14, 2)
+  status      ProductStatus     @default(ACTIVE)
+  isDemo      Boolean           @default(false) @map("is_demo")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  saleItems   TransactionItem[]
 
   @@index([categoryId])
   @@index([status])
@@ -272,4 +280,149 @@ model AppSetting {
   updatedBy String?  @map("updated_by")
 
   @@map("app_settings")
+}
+
+// ───────────────────────────── Phase 2: Sales engine ─────────────────────────────
+
+/// Optional customer identity. Most invoices only carry country/city/type
+/// (stored on the transaction itself); a customer row exists only when a name
+/// or phone was given, so repeat buyers can be recognised.
+model Customer {
+  id           String        @id @default(cuid())
+  name         String?
+  phone        String?       @unique
+  email        String?
+  country      String?       @db.Char(2) // ISO 3166-1 alpha-2
+  city         String?
+  type         String?
+  isDemo       Boolean       @default(false) @map("is_demo")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  transactions Transaction[]
+
+  @@map("customers")
+}
+
+enum TransactionStatus {
+  COMPLETED
+  VOID
+}
+
+/// One invoice = one store, one salesperson, one or more line items.
+/// Totals are recomputed on the server from the items on every save.
+model Transaction {
+  id              String            @id @default(cuid())
+  storeId         String            @map("store_id")
+  store           Store             @relation(fields: [storeId], references: [id])
+  invoiceNo       String            @map("invoice_no")
+  date            DateTime          @db.Date // business date in the reporting timezone
+  salespersonId   String            @map("salesperson_id")
+  salesperson     Staff             @relation(fields: [salespersonId], references: [id])
+  customerId      String?           @map("customer_id")
+  customer        Customer?         @relation(fields: [customerId], references: [id])
+  // Customer attributes captured on this sale (kept even if the customer row changes)
+  customerCountry String?           @map("customer_country") @db.Char(2)
+  customerCity    String?           @map("customer_city")
+  customerType    String?           @map("customer_type")
+  units           Int
+  grossTotal      Decimal           @map("gross_total") @db.Decimal(14, 2)
+  discountTotal   Decimal           @map("discount_total") @db.Decimal(14, 2)
+  netTotal        Decimal           @map("net_total") @db.Decimal(14, 2)
+  status          TransactionStatus @default(COMPLETED)
+  voidReason      String?           @map("void_reason")
+  voidedAt        DateTime?         @map("voided_at")
+  voidedById      String?           @map("voided_by_id")
+  notes           String?
+  createdById     String?           @map("created_by_id")
+  updatedById     String?           @map("updated_by_id")
+  isDemo          Boolean           @default(false) @map("is_demo")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+  items           TransactionItem[]
+
+  @@unique([storeId, invoiceNo])
+  @@index([storeId, date])
+  @@index([date])
+  @@index([salespersonId, date])
+  @@index([status])
+  @@map("transactions")
+}
+
+/// Line item. SKU, name and category are snapshots taken at sale time so
+/// history doesn't change when the product master is edited later.
+model TransactionItem {
+  id            String      @id @default(cuid())
+  transactionId String      @map("transaction_id")
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  lineNo        Int         @map("line_no")
+  productId     String      @map("product_id")
+  product       Product     @relation(fields: [productId], references: [id])
+  sku           String
+  productName   String      @map("product_name")
+  categoryId    String      @map("category_id")
+  category      Category    @relation(fields: [categoryId], references: [id])
+  quantity      Int
+  unitPrice     Decimal     @map("unit_price") @db.Decimal(14, 2)
+  gross         Decimal     @db.Decimal(14, 2)
+  discount      Decimal     @db.Decimal(14, 2)
+  net           Decimal     @db.Decimal(14, 2)
+
+  @@unique([transactionId, lineNo])
+  @@index([productId])
+  @@index([categoryId])
+  @@map("transaction_items")
+}
+
+/// Store traffic (visitors) per business day. No row = not yet entered (≠ zero).
+model DailyTraffic {
+  id          String   @id @default(cuid())
+  storeId     String   @map("store_id")
+  store       Store    @relation(fields: [storeId], references: [id])
+  date        DateTime @db.Date
+  count       Int
+  note        String?
+  enteredById String?  @map("entered_by_id")
+  isDemo      Boolean  @default(false) @map("is_demo")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([storeId, date])
+  @@map("daily_traffic")
+}
+
+enum TargetMetric {
+  NET_SALES
+  UPT
+  ATV
+  SCR
+}
+
+enum TargetScope {
+  STORE
+  CATEGORY
+  STAFF
+}
+
+/// Monthly target. `month` is the first day of the month.
+/// Uniqueness (store, month, metric, scope, category, staff) is enforced with
+/// NULLS NOT DISTINCT in the migration, so duplicates can't slip in via NULLs.
+model SalesTarget {
+  id          String       @id @default(cuid())
+  storeId     String       @map("store_id")
+  store       Store        @relation(fields: [storeId], references: [id])
+  month       DateTime     @db.Date
+  metric      TargetMetric
+  scope       TargetScope
+  categoryId  String?      @map("category_id")
+  category    Category?    @relation(fields: [categoryId], references: [id])
+  staffId     String?      @map("staff_id")
+  staff       Staff?       @relation(fields: [staffId], references: [id])
+  value       Decimal      @db.Decimal(16, 4)
+  createdById String?      @map("created_by_id")
+  isDemo      Boolean      @default(false) @map("is_demo")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  @@index([storeId, month])
+  @@map("sales_targets")
 }

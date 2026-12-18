@@ -12,7 +12,7 @@ Built with Next.js 16 (App Router, Server Functions), TypeScript, Tailwind CSS 4
 | Phase | Scope | Status |
 |---|---|---|
 | **1 — Foundation** | Auth & sessions, 6 roles + permission matrix, store scoping, Store Management, Staff Directory with assignment history, Category & Product master, Audit Trail, Settings (theme light/dark, wallpaper, language ID/EN, business rules) | **Done and tested** |
-| 2 — Sales Engine | Transactions (invoice + line items, one salesperson), customers, traffic entry, targets, void flow | Not started |
+| **2 — Sales Engine** | Invoice entry (multi-SKU, one salesperson, live totals, amount-or-% discount), edit with full history, final void with reason, duplicate-invoice prevention, customer country/city/type, daily traffic entry (zero ≠ not entered), monthly targets (store / category / staff × Net sales, UPT, ATV, SCR) | **Done and tested** |
 | 3 — Analytics Engine | KPI engine (daily → yearly), Executive Dashboard, LFL, category/product/customer/staff analytics, notifications | Not started |
 | 4 — People & Operations | People Development, Discipline & Attendance, Store Operations checklists, Inventory | Not started |
 | 5 — Reporting | Report Center, Excel & PDF export, insights, store comparison | Not started |
@@ -41,7 +41,9 @@ npm run dev                   # http://localhost:3000
 
 Sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`.
 
-Database files live in `./.pgdata` (git-ignored). Delete that folder to start from an empty database.
+Database files live in `./.pgdata` (git-ignored). Delete that folder to start from an empty database. The cluster is created as UTF-8 (`--encoding=UTF8 --locale=C`) regardless of the Windows locale.
+
+With `SEED_DEMO_DATA=true` the seed also generates ~26,000 **DEMO** invoices (2025-01-01 → yesterday), daily traffic (≈2% of days deliberately left empty) and 2026 store targets, so analytics have realistic history. All rows are `is_demo = true`.
 
 ### Scripts
 
@@ -109,6 +111,16 @@ tests/                     vitest: rules + database integrity
 - Every page and every Server Function checks the permission on the server. The proxy only redirects; it is not trusted for authorization.
 - **Store scope**: Super Admin / Management see all stores; Area Managers see their regions (+ explicit stores); Store Managers, Supervisors and Staff see only stores assigned to them. Queries filter through `storeIdFilter()` / `staffWhere()`.
 - A user can only manage users whose role is *below* their own, and can never change their own role.
+
+### Sales rules (Phase 2)
+- One invoice = one store + one salesperson + 1..100 line items. The salesperson must have been assigned to that store **on the transaction date** (history-aware).
+- Gross = Qty × Unit Price; Net = Gross − Discount (0 ≤ Discount ≤ Gross); invoice totals = sum of lines. Computed in integer cents by `src/lib/sales-calc.ts`, recomputed on the server on every save, and checked again by database constraints.
+- Line items keep a snapshot of SKU, product name and **category at sale time**, so later product edits don't rewrite history.
+- Invoice numbers are unique per store, case-insensitive. Dates can't be in the future (reporting timezone) or outside the store's open period.
+- Edits replace the lines atomically and store before/after in the audit trail. **Void** needs `sales:approve`, requires a reason, is final (DB trigger), and voided invoices are excluded from every total. Transactions can never be deleted (DB trigger).
+- No inventory movement is generated yet: inventory integration arrives in Phase 4 and only applies once configured.
+- Traffic: one count per store per day; an empty day is *not entered*, which is different from 0. SCR shows N/A when traffic is missing or 0.
+- Targets: monthly, positive, one per store × month × metric × scope (enforced with `NULLS NOT DISTINCT`).
 
 ### Data integrity rules (enforced in the database)
 - `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.

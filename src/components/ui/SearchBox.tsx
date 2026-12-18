@@ -39,6 +39,31 @@ export function SearchBox({ placeholder, param = "q" }: { placeholder: string; p
   );
 }
 
+/** Date or month input bound to a URL param (e.g. ?from=2026-12-01). */
+export function UrlDate({ param, label, type = "date", max }: { param: string; label: string; type?: "date" | "month"; max?: string }) {
+  const router = useRouter();
+  const path = usePathname();
+  const sp = useSearchParams();
+  return (
+    <label className="flex items-center gap-1.5 text-[12px] text-muted">
+      {label}
+      <input
+        type={type}
+        className="input w-auto"
+        max={max}
+        value={sp.get(param) ?? ""}
+        onChange={(e) => {
+          const next = new URLSearchParams(sp.toString());
+          if (e.target.value) next.set(param, e.target.value);
+          else next.delete(param);
+          next.delete("page");
+          router.replace(`${path}${next.size ? `?${next}` : ""}`);
+        }}
+      />
+    </label>
+  );
+}
+
 /** Select bound to a URL param (e.g. ?status=active). */
 export function UrlSelect({ param, options, label }: { param: string; options: { value: string; label: string }[]; label: string }) {
   const router = useRouter();

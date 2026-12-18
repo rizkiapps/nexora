@@ -31,7 +31,7 @@ export async function runAction(
     if (e instanceof z.ZodError) {
       const fieldErrors: Record<string, string> = {};
       for (const issue of e.issues) {
-        const k = String(issue.path[0] ?? "_");
+        const k = issue.path.length ? issue.path.map(String).join(".") : "_";
         fieldErrors[k] ??= issue.message;
       }
       return { ok: false, fieldErrors };

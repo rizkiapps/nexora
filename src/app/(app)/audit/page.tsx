@@ -10,8 +10,8 @@ import { UrlSelect } from "@/components/ui/SearchBox";
 export const metadata: Metadata = { title: "Audit Trail" };
 
 const PAGE = 50;
-const ENTITIES = ["auth", "user", "store", "staff", "category", "product", "settings"];
-const ACTIONS = ["CREATE", "UPDATE", "ACTIVATE", "DEACTIVATE", "TRANSFER", "VOID", "APPROVE", "LOGIN", "LOGIN_FAILED", "LOGOUT", "SETTINGS"];
+const ENTITIES = ["auth", "user", "store", "staff", "category", "product", "transaction", "traffic", "target", "settings"];
+const ACTIONS = ["CREATE", "UPDATE", "DELETE", "ACTIVATE", "DEACTIVATE", "TRANSFER", "VOID", "APPROVE", "LOGIN", "LOGIN_FAILED", "LOGOUT", "SETTINGS"];
 const ACTION_BADGE: Record<string, string> = {
   CREATE: "badge-pos",
   UPDATE: "badge-gold",

@@ -21,6 +21,9 @@ const pg = new EmbeddedPostgres({
   password: decodeURIComponent(url.password),
   port: Number(url.port || 5432),
   persistent: true,
+  // UTF-8 regardless of the OS locale (Windows would otherwise pick WIN1252,
+  // which can't store names in non-Latin scripts). "C" collation = stable byte order.
+  initdbFlags: ["--encoding=UTF8", "--locale=C"],
   onLog: () => {},
 });
 
