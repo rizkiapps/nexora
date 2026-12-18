@@ -1,0 +1,7 @@
+# Never upload local secrets or the local database with `vercel deploy`.
+# (Git-connected deploys only see committed files; this covers CLI deploys.)
+.env
+.env.*
+!.env.example
+.pgdata/
+.pgdata-*/

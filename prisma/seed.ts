@@ -160,7 +160,11 @@ async function main() {
   await seedCategories();
   await seedAdmin();
   await seedOpsConfig(db);
-  if (process.env.SEED_DEMO_DATA === "true") {
+  // Demo data never goes into a production deployment, whatever the variables say
+  // (a stray local .env once turned it on there).
+  const production = process.env.VERCEL_ENV === "production";
+  if (process.env.SEED_DEMO_DATA === "true" && production) console.log("• SEED_DEMO_DATA ignored: production deployment");
+  if (process.env.SEED_DEMO_DATA === "true" && !production) {
     await seedDemo();
     await seedDemoSales(db);
     await seedDemoOps(db);
