@@ -16,7 +16,8 @@ export type AuditAction =
   | "LOGIN"
   | "LOGIN_FAILED"
   | "LOGOUT"
-  | "SETTINGS";
+  | "SETTINGS"
+  | "EXPORT";
 
 /** JSON-safe copy (Decimal and Date become strings) so before/after can be stored. */
 export function snapshot<T>(v: T): Prisma.InputJsonValue | undefined {

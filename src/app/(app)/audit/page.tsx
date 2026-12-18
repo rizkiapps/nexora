@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Audit Trail" };
 
 const PAGE = 50;
 const ENTITIES = ["auth", "user", "store", "staff", "category", "product", "transaction", "traffic", "target", "settings"];
-const ACTIONS = ["CREATE", "UPDATE", "DELETE", "ACTIVATE", "DEACTIVATE", "TRANSFER", "VOID", "APPROVE", "LOGIN", "LOGIN_FAILED", "LOGOUT", "SETTINGS"];
+const ACTIONS = ["CREATE", "UPDATE", "DELETE", "ACTIVATE", "DEACTIVATE", "TRANSFER", "VOID", "APPROVE", "LOGIN", "LOGIN_FAILED", "LOGOUT", "SETTINGS", "EXPORT"];
 const ACTION_BADGE: Record<string, string> = {
   CREATE: "badge-pos",
   UPDATE: "badge-gold",
@@ -20,6 +20,7 @@ const ACTION_BADGE: Record<string, string> = {
   VOID: "badge-neg",
   LOGIN_FAILED: "badge-neg",
   ACTIVATE: "badge-pos",
+  EXPORT: "badge-gold",
 };
 
 const HIDDEN = new Set(["updatedAt", "createdAt", "passwordHash", "wallpaperData"]);

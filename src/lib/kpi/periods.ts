@@ -45,6 +45,26 @@ export function shiftYears(d: string, years: number) {
   return make(y + years, m, Math.min(day, lastDayOfMonth(y + years, m)));
 }
 
+export type Grain = "day" | "week" | "month";
+
+/**
+ * Every bucket key a range covers: each day, each week start (per the week-start
+ * setting, 0 = Sunday), or each first-of-month. Keys match engine.salesSeries, so
+ * a bucket with no sales is still listed (as zero) instead of being skipped.
+ */
+export function bucketsFor(r: Range, grain: Grain, weekStart: number): string[] {
+  const out: string[] = [];
+  if (grain === "day") for (let d = r.from; d <= r.to; d = addDays(d, 1)) out.push(d);
+  else if (grain === "week") {
+    const dow = new Date(t(r.from)).getUTCDay();
+    for (let d = addDays(r.from, -((dow - weekStart + 7) % 7)); d <= r.to; d = addDays(d, 7)) out.push(d);
+  } else for (let d = `${r.from.slice(0, 7)}-01`; d <= r.to; d = shiftMonths(d, 1)) out.push(d);
+  return out;
+}
+
+/** The bucket to compare with last year: same date (day, month) or the same weekday 52 weeks earlier (week). */
+export const lastYearBucket = (b: string, grain: Grain) => (grain === "week" ? addDays(b, -364) : shiftYears(b, -1));
+
 /** Add whole months, clamping the day to the target month's length. */
 export function shiftMonths(d: string, months: number) {
   const [y, m, day] = ymd(d);

@@ -2,7 +2,7 @@ import "server-only";
 import { achievement, computeKpis, growth, type Kpis, type Totals, EMPTY_TOTALS, addTotals } from "./formulas";
 import { salesSeries, salesTargets, totalsByStore } from "./engine";
 import { lflEligibility, type LflReason } from "./lfl";
-import { addDays, daysBetween, shiftYears, type Range } from "./periods";
+import { bucketsFor, daysBetween, lastYearBucket, shiftYears, type Grain, type Range } from "./periods";
 import type { AnalyticsFilter } from "./filter";
 import type { Locale } from "@/lib/i18n";
 
@@ -83,9 +83,9 @@ export async function lflForRange(f: AnalyticsFilter, current: Range) {
 }
 
 /** Grain that keeps a chart readable: days up to ~2 months, weeks up to ~7 months, then months. */
-export const grainFor = (r: Range) => (daysBetween(r) <= 62 ? "day" : daysBetween(r) <= 210 ? "week" : "month");
+export const grainFor = (r: Range): Grain => (daysBetween(r) <= 62 ? "day" : daysBetween(r) <= 210 ? "week" : "month");
 
-/** Current-period series aligned position-by-position with the same dates last year. */
+/** Current-period series, each bucket paired with the matching bucket last year (by date, not by position). */
 export async function trend(f: AnalyticsFilter, locale: Locale) {
   const p = f.period;
   const grain = grainFor(p.current);
@@ -93,17 +93,10 @@ export async function trend(f: AnalyticsFilter, locale: Locale) {
   const [cur, ly] = await Promise.all([salesSeries(f.storeIds, p.current, grain, ws), salesSeries(f.storeIds, p.lastYear, grain, ws)]);
   const curMap = new Map(cur.map((x) => [x.bucket, x.net]));
   const lyMap = new Map(ly.map((x) => [x.bucket, x.net]));
-  // Enumerate buckets of the current range so empty days show as 0 sales (sales are recorded, so absence = none).
-  const buckets: string[] = [];
-  if (grain === "day") for (let d = p.current.from; d <= p.current.to; d = addDays(d, 1)) buckets.push(d);
-  else for (const x of cur) buckets.push(x.bucket);
+  // Sales are recorded, so a bucket without transactions is zero sales (not missing data).
   const fmt = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "id-ID", grain === "month" ? { month: "short", year: "2-digit", timeZone: "UTC" } : { day: "numeric", month: "short", timeZone: "UTC" });
-  const lyBuckets = grain === "day" ? buckets.map((b) => shiftYears(b, -1)) : ly.map((x) => x.bucket);
-  return buckets.map((b, i) => ({
-    label: fmt.format(new Date(`${b}T00:00:00Z`)),
-    currentDate: b,
-    current: curMap.get(b) ?? 0,
-    lastYearDate: lyBuckets[i] ?? "",
-    lastYear: lyBuckets[i] ? (lyMap.get(lyBuckets[i]) ?? 0) : null,
-  }));
+  return bucketsFor(p.current, grain, ws).map((b) => {
+    const lb = lastYearBucket(b, grain);
+    return { label: fmt.format(new Date(`${b}T00:00:00Z`)), currentDate: b, current: curMap.get(b) ?? 0, lastYearDate: lb, lastYear: lyMap.get(lb) ?? 0 };
+  });
 }

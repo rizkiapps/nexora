@@ -14,8 +14,8 @@ Built with Next.js 16 (App Router, Server Functions), TypeScript, Tailwind CSS 4
 | **1 — Foundation** | Auth & sessions, 6 roles + permission matrix, store scoping, Store Management, Staff Directory with assignment history, Category & Product master, Audit Trail, Settings (theme light/dark, wallpaper, language ID/EN, business rules) | **Done and tested** |
 | **2 — Sales Engine** | Invoice entry (multi-SKU, one salesperson, live totals, amount-or-% discount), edit with full history, final void with reason, duplicate-invoice prevention, customer country/city/type, daily traffic entry (zero ≠ not entered), monthly targets (store / category / staff × Net sales, UPT, ATV, SCR) | **Done and tested** |
 | **3 — Analytics Engine** | KPI engine (daily, weekly, monthly, quarterly, semester, yearly, custom; fiscal-aware), Executive Dashboard, KPI scorecard & store comparison, LFL with comparable-store rules, category / product / customer / staff analytics with individual scorecards, Notification Center with configurable thresholds | **Done and tested** |
-| 4 — People & Operations | People Development, Discipline & Attendance, Store Operations checklists, Inventory | Not started |
-| 5 — Reporting | Report Center, Excel & PDF export, insights, store comparison | Not started |
+| **4 — People & Operations** | People Development (assessments 1–5, skill gaps, goals, training, coaching, career history), Discipline & Attendance (daily grid, lateness from schedule + grace, monthly recap, 4-stage cases with approval and evidence files), Store Operations (checklist templates, daily runs, review/approval, maintenance, corrective actions), Inventory (append-only stock ledger, period stock, stock analysis, optional sale → stock deduction) | **Done and tested** (phone layout not yet checked) |
+| **5 — Reporting** | Report Center with 9 reports (executive summary, store comparison, sales, categories, products, staff, customers, stock position, attendance), Excel & PDF export (permission-checked and audited), rule-based management insights | **Done and tested** |
 | 6 — QA | Full test sweep, performance, responsive pass | Ongoing per phase |
 
 Module pages from later phases are in the navigation and show an honest **"built in Phase N"** state. No screen shows invented numbers.
@@ -118,7 +118,7 @@ tests/                     vitest: rules + database integrity
 - Line items keep a snapshot of SKU, product name and **category at sale time**, so later product edits don't rewrite history.
 - Invoice numbers are unique per store, case-insensitive. Dates can't be in the future (reporting timezone) or outside the store's open period.
 - Edits replace the lines atomically and store before/after in the audit trail. **Void** needs `sales:approve`, requires a reason, is final (DB trigger), and voided invoices are excluded from every total. Transactions can never be deleted (DB trigger).
-- No inventory movement is generated yet: inventory integration arrives in Phase 4 and only applies once configured.
+- Stock deduction on sale is optional (Settings) and only applies to products the store already tracks — see Phase 4.
 - Traffic: one count per store per day; an empty day is *not entered*, which is different from 0. SCR shows N/A when traffic is missing or 0.
 - Targets: monthly, positive, one per store × month × metric × scope (enforced with `NULLS NOT DISTINCT`).
 
@@ -130,8 +130,23 @@ All figures come from `src/lib/kpi/` and are computed in PostgreSQL from saved r
 - **Targets**: monthly targets summed across stores; for a partial period either prorated by days (default) or the full monthly target (Settings). No target → "No target set", never 0%.
 - **LFL**: a store is comparable when its opening date is known, it opened ≥ N months (default 12) before the period, it was open for the whole same period last year, it has not closed, and it had sales last year. Excluded stores are listed with the reason. Category LFL uses comparable stores only.
 - **Staff**: results are attributed to the salesperson on each invoice; they stay with the person after transfers or deactivation.
-- **Products**: "lowest sellers" is a sales ranking only; no product is labelled slow-moving until stock data exists (Phase 4).
+- **Products**: "lowest sellers" is a sales ranking only; slow/fast-moving labels come from the stock ledger (Phase 4 inventory analysis).
 - **Notifications** are evaluated live from month-to-date data: target achieved, behind target pace (run-rate projection), decline vs last year, low SCR, missing traffic days.
+
+### Operations rules (Phase 4)
+- **Attendance**: status and late minutes are recomputed on the server from the scheduled start, check-in and the grace period (Settings); a day that isn't recorded counts as neither present nor absent.
+- **Discipline**: OBSERVATION → REPORTED → VERIFIED → FORMAL_ACTION (or DISMISSED). Verify, formal action and dismissal need `discipline:approve` and a reason. Evidence files (PNG/JPEG/WebP/PDF, ≤ 2 MB) are checked by content, stored in the database and served only to users who may see the store.
+- **Checklists**: required items must be ticked before submitting; an approved run is final (database trigger).
+- **Inventory**: stock on hand is the sum of the append-only movement ledger (database trigger blocks edits and deletes; signs are checked per movement type). A product with no movement is "no data", never assumed in stock. Sales deduct stock only when Settings → *deduct stock on sale* is on **and** the store already tracks that product; voiding or editing an invoice posts a reversal.
+
+### Reporting rules (Phase 5)
+- Every report is built once by `src/lib/reports/build.ts` from the same KPI engine as the screens, then rendered to the page, Excel (`exceljs`) and PDF (`jspdf` + `jspdf-autotable`), so the three always match.
+- Opening a report needs `reports:view` **and** view on its source module (e.g. stock → `inventory:view`); downloading needs `reports:export`. Store scope always comes from the session. Every download is written to the audit trail (action `EXPORT`, with format, period and row count).
+- Excel cells are real numbers with number formats (percentages stored as fractions); missing values are written as "N/A", not 0. Reports covering DEMO stores or transactions carry a DEMO warning in the header.
+- Sales vs last year is paired by date (same day / same month / same weekday 52 weeks earlier), not by row position; totals come from the full series.
+- Stock position is "as of today" and ignores the period filter (stated in the report).
+- **Insights** (`src/lib/reports/insights.ts`) are rules over saved figures: growth vs last year, an exact split of that growth (net = invoices × ATV, ATV = UPT × value per unit), target achievement, LFL, best/weakest store, categories with the largest rupiah gain/loss, conversion and traffic coverage, discount rate. They state what changed, never a cause. They are a structured list, so a later narrative (e.g. AI) layer can rephrase them without adding claims — no AI is used today.
+- Known: `npm audit` reports a moderate advisory in `glob` (pulled in by `exceljs` → `archiver`; affects `ignore` patterns we don't use) and one in the `prisma` CLI's `effect` dependency (dev tool only).
 
 ### Data integrity rules (enforced in the database)
 - `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.

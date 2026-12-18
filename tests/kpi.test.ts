@@ -109,3 +109,23 @@ describe("lflEligibility", () => {
   it("excludes stores that closed during the period", () =>
     expect(lflEligibility({ openingDate: "2020-01-01", closingDate: "2026-12-05" }, cur, ly, 12)).toEqual({ ok: false, reason: "closed" }));
 });
+
+describe("chart and report buckets", () => {
+  it("lists every bucket of the range, including ones with no sales", async () => {
+    const { bucketsFor } = await import("@/lib/kpi/periods");
+    expect(bucketsFor({ from: "2026-11-30", to: "2026-12-02" }, "day", 1)).toEqual(["2026-11-30", "2026-12-01", "2026-12-02"]);
+    // 2026-12-02 is a Wednesday; Monday weeks start 2026-11-30
+    expect(bucketsFor({ from: "2026-12-02", to: "2026-12-15" }, "week", 1)).toEqual(["2026-11-30", "2026-12-07", "2026-12-14"]);
+    // Sunday weeks
+    expect(bucketsFor({ from: "2026-12-02", to: "2026-12-07" }, "week", 0)).toEqual(["2026-11-29", "2026-12-06"]);
+    expect(bucketsFor({ from: "2026-01-15", to: "2026-03-02" }, "month", 1)).toEqual(["2026-01-01", "2026-02-01", "2026-03-01"]);
+  });
+  it("pairs last year by date, keeping the weekday for weeks", async () => {
+    const { lastYearBucket } = await import("@/lib/kpi/periods");
+    expect(lastYearBucket("2026-03-01", "month")).toBe("2025-03-01");
+    expect(lastYearBucket("2028-02-29", "day")).toBe("2027-02-28");
+    const w = lastYearBucket("2026-11-30", "week");
+    expect(w).toBe("2025-12-01");
+    expect(new Date(`${w}T00:00:00Z`).getUTCDay()).toBe(1); // still a Monday
+  });
+});
