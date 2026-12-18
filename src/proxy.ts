@@ -1,0 +1,20 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+// Optimistic check only: no cookie → login page. The real session and
+// permission checks happen on the server in every page and Server Function.
+export function proxy(req: NextRequest) {
+  const hasSession = req.cookies.has("nx_session");
+  const { pathname, search } = req.nextUrl;
+  const isLogin = pathname === "/login";
+
+  if (!hasSession && !isLogin) {
+    const url = new URL("/login", req.url);
+    if (pathname !== "/") url.searchParams.set("next", pathname + search);
+    return NextResponse.redirect(url);
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)"],
+};

@@ -1,0 +1,132 @@
+# NEXORA — Retail Intelligence & Management System
+
+*See Performance. Build Excellence.*
+
+A database-driven retail management web app for store staff, supervisors, store/area managers and management.
+Built with Next.js 16 (App Router, Server Functions), TypeScript, Tailwind CSS 4, Prisma 7 and PostgreSQL.
+
+---
+
+## Status by phase
+
+| Phase | Scope | Status |
+|---|---|---|
+| **1 — Foundation** | Auth & sessions, 6 roles + permission matrix, store scoping, Store Management, Staff Directory with assignment history, Category & Product master, Audit Trail, Settings (theme light/dark, wallpaper, language ID/EN, business rules) | **Done and tested** |
+| 2 — Sales Engine | Transactions (invoice + line items, one salesperson), customers, traffic entry, targets, void flow | Not started |
+| 3 — Analytics Engine | KPI engine (daily → yearly), Executive Dashboard, LFL, category/product/customer/staff analytics, notifications | Not started |
+| 4 — People & Operations | People Development, Discipline & Attendance, Store Operations checklists, Inventory | Not started |
+| 5 — Reporting | Report Center, Excel & PDF export, insights, store comparison | Not started |
+| 6 — QA | Full test sweep, performance, responsive pass | Ongoing per phase |
+
+Module pages from later phases are in the navigation and show an honest **"built in Phase N"** state. No screen shows invented numbers.
+
+---
+
+## Run it locally (Windows, macOS, Linux)
+
+Requirements: **Node.js 20+** (tested on 24). No PostgreSQL install needed for development: an embedded PostgreSQL 17 runs from `node_modules`.
+
+```bash
+npm install
+cp .env.example .env          # then set SESSION_SECRET and SEED_ADMIN_PASSWORD (see the file)
+
+# Terminal 1 — database (keep it running)
+npm run db
+
+# Terminal 2
+npm run db:deploy             # apply migrations
+npm run db:seed               # roles, permissions, categories, first Super Admin (+ DEMO data if SEED_DEMO_DATA=true)
+npm run dev                   # http://localhost:3000
+```
+
+Sign in with `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` from `.env`.
+
+Database files live in `./.pgdata` (git-ignored). Delete that folder to start from an empty database.
+
+### Scripts
+
+| Script | What it does |
+|---|---|
+| `npm run db` | Start the embedded PostgreSQL (dev only) |
+| `npm run db:migrate` | Create a new migration from schema changes (dev) |
+| `npm run db:deploy` | Apply pending migrations (dev and production) |
+| `npm run db:seed` | Idempotent seed; safe to re-run |
+| `npm test` | Unit tests + database-integrity tests (needs `npm run db` running; uses a separate `nexora_test` database) |
+| `npm run typecheck` / `npm run lint` | Static checks |
+
+---
+
+## Deploy (Vercel + managed PostgreSQL)
+
+GitHub Pages cannot host NEXORA: it needs a server, sessions and a database.
+
+1. **Database**: create a PostgreSQL 15+ database on Neon, Supabase, or similar. Copy its connection string.
+2. **Repository**: push this folder to its own GitHub repository (not `rizkiapps.github.io`).
+3. **Vercel**: *New Project* → import the repository. Set environment variables:
+   - `DATABASE_URL` — the managed connection string (with `sslmode=require`)
+   - `SESSION_SECRET` — a fresh random value (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`)
+   - `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` — only needed for the first seed
+   - `SEED_DEMO_DATA=false` — **never seed demo data into production**
+4. **Migrate and seed** once from your machine against the production URL:
+   ```bash
+   DATABASE_URL="<production url>" npm run db:deploy
+   DATABASE_URL="<production url>" SEED_DEMO_DATA=false npm run db:seed
+   ```
+5. Sign in, then change the Super Admin password from *User Management*.
+
+Secrets are only read on the server. `.env` is git-ignored; only `.env.example` is committed.
+
+---
+
+## Architecture
+
+```
+prisma/
+  schema.prisma            data model (Phase 1 tables)
+  migrations/              SQL migrations, incl. integrity rules Prisma can't express
+  seed.ts                  idempotent seed
+scripts/db.ts              embedded PostgreSQL for development
+src/
+  proxy.ts                 optimistic redirect to /login when no session cookie
+  app/
+    login/                 sign-in (rate-limited: 5 failures / 15 min per email)
+    (app)/                 everything behind sign-in: shell + module pages
+    actions/               Server Functions (all writes go through these)
+    api/me/wallpaper/      serves the user's custom wallpaper
+  lib/
+    auth/                  password hashing (Argon2id), DB sessions, current user, permission checks, store scope
+    permissions.ts         resource × action catalogue and default role matrix
+    audit.ts               append-only audit writer
+    settings*.ts           business rules (timezone, week start, fiscal year, KPI conventions, LFL eligibility)
+    staff-rules.ts, user-rules.ts, money.ts   pure business rules (unit-tested)
+    i18n/                  Indonesian / English dictionaries
+  components/              shell (sidebar, theme toggle, user menu) and UI kit
+tests/                     vitest: rules + database integrity
+```
+
+### Security model
+- Passwords: Argon2id. Sessions: random 256-bit token in an `httpOnly`, `SameSite=Lax` cookie; the database stores only its HMAC, so a DB leak cannot be replayed. 7-day sliding expiry; password reset, role change or deactivation ends all of a user's sessions.
+- Every page and every Server Function checks the permission on the server. The proxy only redirects; it is not trusted for authorization.
+- **Store scope**: Super Admin / Management see all stores; Area Managers see their regions (+ explicit stores); Store Managers, Supervisors and Staff see only stores assigned to them. Queries filter through `storeIdFilter()` / `staffWhere()`.
+- A user can only manage users whose role is *below* their own, and can never change their own role.
+
+### Data integrity rules (enforced in the database)
+- `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.
+- Stores, staff, categories and products are **deactivated, never deleted**; foreign keys have no cascade, so a store or category with history cannot be removed.
+- A staff member has at most one open (current) store assignment (partial unique index). Transfers close the current assignment the day before the new one starts, so history has no gaps or overlaps and old records keep their original store.
+- Unique store codes, employee IDs, SKUs, category codes/names, user emails. Prices are `DECIMAL(14,2)` and never negative.
+- Demo rows carry `is_demo = true` and a `DEMO` prefix so they are never confused with real data.
+
+### Business definitions recorded now (used from Phase 2/3)
+Stored in `app_settings`, editable in *Settings → Business rules* by Super Admin / Management:
+- Reporting timezone (default `Asia/Jakarta`), week start (default Monday), fiscal year start month, currency.
+- Net Sales = Qty × Unit Price − Discount; voided invoices are excluded from all KPIs.
+- EPT = Net Sales / Traffic, AUR = Net Sales / Units (both configurable).
+- Ratios (SCR, UPT, ATV, AUR, EPT) are always computed from period totals, never by averaging daily ratios; a zero denominator shows N/A.
+- LFL eligibility: a store is comparable when it was open for the whole equivalent prior period and at least *N* months (default 12) before it.
+
+### Design system
+Luxury corporate + subtle Aero glass: Midnight Navy / Sapphire / Champagne Gold / Silver. Glass is used for chrome (sidebar, header, cards); tables, forms and dialogs sit on near-opaque panels so text stays readable on any wallpaper. Light, dark and "match system" themes; six wallpaper presets plus a custom upload (resized in the browser to ≤1920 px).
+
+### Note on Next.js 16 Cache Components
+`cacheComponents` is off: every page depends on the signed-in user, so nothing can be prerendered. Next.js plans to make it the default in its next major version; when upgrading, wrap per-user pages in Suspense boundaries or opt them out with `export const instant = false`.
