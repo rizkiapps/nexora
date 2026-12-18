@@ -89,18 +89,19 @@ export default async function SalesPage({ searchParams }: PageProps<"/sales">) {
       />
       <SalesTabs current="transactions" t={t} show={{ traffic: can(user, "traffic", "view"), targets: can(user, "target", "view") }} />
 
-      <div className="mb-4 grid grid-cols-3 gap-3 sm:max-w-xl">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:max-w-xl sm:grid-cols-3">
         {[
           [t("sales.invoices"), sum._count.toLocaleString(locale === "en" ? "en-GB" : "id-ID")],
           [t("sales.units"), (sum._sum.units ?? 0).toLocaleString(locale === "en" ? "en-GB" : "id-ID")],
           [t("sales.net"), fmtMoney(locale, sum._sum.netTotal?.toString() ?? 0)],
-        ].map(([k, v]) => (
-          <div key={k} className="glass rounded-xl px-4 py-3">
+        ].map(([k, v], i) => (
+          // On phones the net-sales tile takes the full row so a full rupiah amount fits.
+          <div key={k} className={`glass min-w-0 rounded-xl px-4 py-3 ${i === 2 ? "col-span-2 sm:col-span-1" : ""}`}>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{k}</div>
-            <div className="mt-0.5 text-[16px] font-bold tabular-nums">{v}</div>
+            <div className="mt-0.5 break-words text-[16px] font-bold tabular-nums">{v}</div>
           </div>
         ))}
-        <p className="col-span-3 -mt-1 text-[11.5px] text-faint">{t("sales.summary")}</p>
+        <p className="col-span-2 -mt-1 text-[11.5px] text-faint sm:col-span-3">{t("sales.summary")}</p>
       </div>
 
       <div className="panel overflow-hidden">

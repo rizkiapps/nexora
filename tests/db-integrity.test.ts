@@ -15,6 +15,30 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
+/**
+ * Hand-written guards live only in SQL migrations; Prisma's schema can't express them,
+ * and `prisma migrate dev` once dropped one as "drift". If a generated migration ever
+ * removes another, this test fails.
+ */
+describe("hand-written database guards", () => {
+  it("are all present after migrating", async () => {
+    const triggers = (await db.$queryRaw<{ n: string }[]>`SELECT tgname AS n FROM pg_trigger WHERE NOT tgisinternal`).map((r) => r.n);
+    expect(triggers).toEqual(
+      expect.arrayContaining([
+        "audit_logs_no_update",
+        "transactions_void_is_final",
+        "transactions_no_delete",
+        "operational_checklists_approved_final",
+        "inventory_movements_append_only",
+      ]),
+    );
+    const indexes = (await db.$queryRaw<{ n: string }[]>`SELECT indexname AS n FROM pg_indexes WHERE schemaname = 'public'`).map((r) => r.n);
+    expect(indexes).toEqual(expect.arrayContaining(["staff_store_assignments_one_open_per_staff", "transactions_store_invoice_ci_key", "sales_targets_unique_key"]));
+    const checks = await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_constraint WHERE contype = 'c'`;
+    expect(Number(checks[0].n)).toBeGreaterThanOrEqual(30);
+  });
+});
+
 describe("audit_logs", () => {
   it("is append-only: UPDATE and DELETE are rejected by the database", async () => {
     const row = await db.auditLog.create({ data: { action: "CREATE", entity: "test", entityId: "x" } });

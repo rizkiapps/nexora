@@ -74,7 +74,7 @@ export function Sidebar({ groups, menuLabel, tagline }: { groups: SidebarGroup[]
       {open && <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setOpen(false)} aria-hidden />}
 
       <aside
-        className={`glass glass-strong fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col rounded-none border-y-0 border-l-0 transition-transform lg:translate-x-0 ${
+        className={`glass glass-strong fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col rounded-none border-y-0 border-l-0 transition-transform max-lg:bg-[var(--bg)] lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >

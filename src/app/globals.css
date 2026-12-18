@@ -157,6 +157,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Grid items may shrink below their content's unwrapped width (long names, wide
+   tables); without this a single wide child stretches the whole page on phones.
+   In the base layer so a utility like min-w-[…] still wins. */
+@layer base {
+  .grid > * {
+    min-width: 0;
+  }
+}
+
 @layer components {
 /* ───────── Wallpapers (fixed layer behind the app) ───────── */
 .wallpaper {
@@ -258,6 +267,9 @@ body {
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
   border-radius: 16px;
+  /* A panel inside a grid or flex row must be allowed to shrink below its content's
+     unwrapped width (long names, wide tables); otherwise phones scroll sideways. */
+  min-width: 0;
 }
 
 /* ───────── Buttons (glossy, restrained) ───────── */

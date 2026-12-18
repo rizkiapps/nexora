@@ -14,7 +14,8 @@
     "db:generate": "prisma generate",
     "test": "vitest run",
     "postinstall": "prisma generate",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "qa:roles": "node scripts/qa-roles.mjs"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
