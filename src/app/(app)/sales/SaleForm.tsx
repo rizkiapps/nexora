@@ -233,7 +233,62 @@ export function SaleForm({ data, initial }: { data: SaleFormData; initial?: Sale
             <option key={p.id} value={`${p.sku} — ${p.name}`} />
           ))}
         </datalist>
-        <div className="overflow-x-auto">
+        {/* Phones: one card per line item instead of a wide table. */}
+        <ul className="divide-y divide-line md:hidden">
+          {rows.map((r, i) => {
+            const c = computed[i];
+            const p = byId.get(r.productId);
+            const e = (f: string) => errors[`row.${r.key}.${f}`];
+            const localErr = !c.res.ok && (r.productId || r.skuText) ? c.res.error : null;
+            return (
+              <li key={r.key} className="space-y-3 p-4">
+                <div className="flex items-start gap-2">
+                  <span className="pt-2.5 text-[12px] text-muted">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <input
+                      className="input font-mono"
+                      list="product-list"
+                      value={p ? `${p.sku} — ${p.name}` : r.skuText}
+                      onChange={(ev) => pickProduct(r, ev.target.value)}
+                      aria-label={`${t("sales.product")} ${i + 1}`}
+                      aria-invalid={!!e("productId") || (!!r.skuText && !r.productId) || undefined}
+                    />
+                    {p && <div className="hint">{p.category}</div>}
+                    {r.skuText && !r.productId && <p className="field-error">{t("sales.noProductMatch")}</p>}
+                    {e("productId") && <p className="field-error">{e("productId")}</p>}
+                  </div>
+                  <button type="button" className="btn btn-icon btn-ghost btn-sm mt-1" aria-label={`${t("common.remove")} ${i + 1}`} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}>
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-[4.5rem_1fr_1fr] gap-2">
+                  <label className="block">
+                    <span className="label">{t("sales.qty")}</span>
+                    <input className="input text-right" inputMode="numeric" value={r.quantity} onChange={(ev) => setRow(r.key, { quantity: ev.target.value })} aria-invalid={!!e("quantity") || localErr === "qty" || undefined} />
+                  </label>
+                  <label className="block">
+                    <span className="label">{t("sales.unitPrice")}</span>
+                    <input className="input text-right" inputMode="decimal" value={r.unitPrice} onChange={(ev) => setRow(r.key, { unitPrice: ev.target.value })} aria-invalid={!!e("unitPrice") || localErr === "price" || undefined} />
+                  </label>
+                  <label className="block">
+                    <span className="label">{t("sales.discount")}</span>
+                    <input className="input text-right" value={r.discount} placeholder="0" onChange={(ev) => setRow(r.key, { discount: ev.target.value })} aria-invalid={!!e("discount") || localErr === "discount" || undefined} />
+                  </label>
+                </div>
+                {(e("discount") || localErr === "discount") && <p className="field-error">{e("discount") ?? t("sales.line_discount")}</p>}
+                <div className="flex justify-between text-[13px]">
+                  <span className="text-muted">
+                    {t("sales.gross")} {c.res.ok ? money(c.res.line.grossCents) : "—"}
+                  </span>
+                  <span className="font-semibold">
+                    {t("sales.net")} {c.res.ok ? money(c.res.line.netCents) : "—"}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="table">
             <thead>
               <tr>
@@ -355,12 +410,27 @@ export function SaleForm({ data, initial }: { data: SaleFormData; initial?: Sale
         </div>
       </section>
 
-      <div className="sticky bottom-3 z-10 flex justify-end gap-2">
+      <div className="sticky bottom-3 z-10 flex items-center justify-end gap-2">
+        {/* The total stays visible while the bar floats over the summary. */}
+        <span className="glass mr-auto whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-semibold tabular-nums">
+          <span className="font-normal text-muted">
+            <span className="sm:hidden">{t("common.total")}</span>
+            <span className="hidden sm:inline">{t("sales.invoiceTotal")}</span>{" "}
+          </span>
+          {money(totals.netCents)}
+        </span>
         <button type="button" className="btn glass" onClick={() => router.back()}>
           {t("common.cancel")}
         </button>
-        <button type="submit" className="btn btn-primary !h-10 px-6" disabled={pending}>
-          {pending ? t("common.saving") : t("sales.save")}
+        <button type="submit" className="btn btn-primary !h-10 whitespace-nowrap px-4 sm:px-6" disabled={pending}>
+          {pending ? (
+            t("common.saving")
+          ) : (
+            <>
+              <span className="sm:hidden">{t("common.save")}</span>
+              <span className="hidden sm:inline">{t("sales.save")}</span>
+            </>
+          )}
         </button>
       </div>
     </form>

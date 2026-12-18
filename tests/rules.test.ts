@@ -99,3 +99,11 @@ describe("i18n", () => {
     expect(translator("en")("soon.title", { n: 3 })).toBe("This module is built in Phase 3");
   });
 });
+
+describe("SKU format", () => {
+  it("accepts brand codes with * and rejects spaces or odd symbols", async () => {
+    const { isValidSku } = await import("@/lib/catalog-rules");
+    for (const ok of ["AQ8*09001", "Aq8*09001", "DEMO-TR-001", "KA1.09/003", "SR+21"]) expect(isValidSku(ok), ok).toBe(true);
+    for (const bad of ["AQ8 09001", "AQ8#1", "", "a,b"]) expect(isValidSku(bad), bad).toBe(false);
+  });
+});

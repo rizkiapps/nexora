@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isValidSku } from "@/lib/catalog-rules";
 import * as z from "zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -82,7 +83,7 @@ export async function setCategoryActive(id: string, active: boolean): Promise<Ac
 // ───────────── Products ─────────────
 
 const ProductSchema = z.object({
-  sku: reqStr(40).refine((v) => /^[A-Za-z0-9._/-]+$/.test(v), "product.dupSku"),
+  sku: reqStr(40).refine(isValidSku, "product.skuFormat"),
   name: reqStr(160),
   categoryId: reqStr(40),
   description: optStr(1000),

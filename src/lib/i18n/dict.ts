@@ -156,6 +156,7 @@ const id = {
   "product.statusINACTIVE": "Nonaktif",
   "product.statusDISCONTINUED": "Discontinued",
   "product.dupSku": "SKU sudah dipakai.",
+  "product.skuFormat": "SKU hanya boleh berisi huruf, angka, dan tanda . _ / - * + (tanpa spasi).",
   "product.noCategory": "Buat kategori dulu sebelum menambah produk.",
   "product.priceInvalid": "Harga harus angka 0 atau lebih.",
 
@@ -810,7 +811,7 @@ const id = {
   "sales.line_price": "Harga tidak valid.",
   "sales.line_discount": "Diskon harus 0 sampai nilai gross.",
   "sales.isVoid": "Transaksi sudah di-void dan tidak bisa diubah.",
-  "sales.noProductMatch": "SKU tidak ditemukan.",
+  "sales.noProductMatch": "SKU tidak ditemukan. Daftarkan produknya dulu di Product Intelligence.",
   "sales.noStaff": "Belum ada staf di toko ini pada tanggal tersebut.",
   "cust.LOCAL": "Lokal",
   "cust.DOMESTIC_TOURIST": "Wisatawan domestik",
@@ -1008,6 +1009,7 @@ const en: Record<DictKey, string> = {
   "product.statusINACTIVE": "Inactive",
   "product.statusDISCONTINUED": "Discontinued",
   "product.dupSku": "SKU already in use.",
+  "product.skuFormat": "SKU may only contain letters, digits and . _ / - * + (no spaces).",
   "product.noCategory": "Create a category before adding products.",
   "product.priceInvalid": "Price must be a number of 0 or more.",
 
@@ -1662,7 +1664,7 @@ const en: Record<DictKey, string> = {
   "sales.line_price": "Invalid price.",
   "sales.line_discount": "Discount must be between 0 and the gross amount.",
   "sales.isVoid": "Transaction is void and can't be changed.",
-  "sales.noProductMatch": "SKU not found.",
+  "sales.noProductMatch": "SKU not found. Add the product in Product Intelligence first.",
   "sales.noStaff": "No staff assigned to this store on that date.",
   "cust.LOCAL": "Local",
   "cust.DOMESTIC_TOURIST": "Domestic tourist",
