@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "comrizkiapps.nexora",
+        "sha256_cert_fingerprints": ["0E:55:45:DB:66:DB:BB:2E:A7:7D:01:5F:12:D5:81:77:13:51:24:91:A4:9D:A0:63:DA:3E:1B:40:44:74:D9:5A"]
+      }
+    }]

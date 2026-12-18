@@ -46,3 +46,11 @@ next-env.d.ts
 /src/generated/
 
 .pgdata-*/
+
+# Android app (TWA) signing keys and builds live outside the repo, never here.
+*.keystore
+*.jks
+*.apk
+*.aab
+signing-key-info*
+*Google Play package*.zip
