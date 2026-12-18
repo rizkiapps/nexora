@@ -149,6 +149,11 @@ All figures come from `src/lib/kpi/` and are computed in PostgreSQL from saved r
 - **Phones**: every page checked at 375 px with no sideways scrolling: panels and grid items may shrink below their content width, tab rows scroll inside themselves, wide tables scroll inside their card, and the menu drawer is opaque on small screens.
 - **Speed** (dev server, ~26k demo invoices): dashboard, KPI, LFL, reports and lists render in about 0.3–1 s; a full-year product PDF takes about 0.25 s.
 
+### Installable app (PWA)
+- `src/app/manifest.ts` (name, colours, icons, shortcuts to new sale / dashboard / reports), icons in `public/icons/` (regenerate with `node scripts/make-icons.mjs`), Apple home-screen meta in the root layout.
+- `public/sw.js` registers in production builds only. **Pages and API responses are never cached** (they hold one user's business data); only `/offline.html`, icons and hashed `/_next/static` files are. An offline navigation shows `/offline.html`. Behaviour is covered by `tests/sw.test.ts`.
+- The proxy lets the manifest, service worker, offline page and icons load without a session. Settings → Appearance has an "Install app" card (install button where the browser supports it, Safari steps on iPhone/iPad).
+
 ### Data integrity rules (enforced in the database)
 - `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.
 - Stores, staff, categories and products are **deactivated, never deleted**; foreign keys have no cascade, so a store or category with history cannot be removed.

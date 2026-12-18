@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { can, requireUser } from "@/lib/auth/current";
+import { InstallCard } from "@/components/pwa/InstallCard";
 import { getT } from "@/lib/i18n/server";
 import { getSettings } from "@/lib/settings";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -41,6 +42,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           <Appearance theme={user.theme} locale={user.locale} wallpaper={user.wallpaper} hasCustom={user.hasCustomWallpaper} />
         </section>
       )}
+      {tab === "appearance" && <InstallCard />}
       {tab === "business" && (
         <section className="panel p-6">
           <h2 className="text-[15px] font-semibold">{t("settings.business")}</h2>
