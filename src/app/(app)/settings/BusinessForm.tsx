@@ -104,12 +104,40 @@ export function BusinessForm({ values, readOnly }: { values: Record<string, stri
             ["notify.declinePct", "notif.th.decline", 100],
             ["notify.paceWarnPct", "notif.th.pace", 200],
             ["notify.trafficMissingDays", "notif.th.traffic", 31],
+            ["notify.attendanceIssues", "notif.th.attendance", 31],
           ] as const
         ).map(([name, label, max]) => (
           <Field key={name} label={t(label)} error={err(fe[name])}>
             {(p) => <input {...p} type="number" min={0} max={max} step="any" name={name} className="input" defaultValue={String(values[name])} />}
           </Field>
         ))}
+        <div className="sm:col-span-2 mt-2 text-[12px] font-bold uppercase tracking-[0.08em] text-muted">{t("settings.attendance")}</div>
+        <Field label={t("settings.defaultStart")} error={err(fe["attendance.defaultStart"])}>
+          {(p) => <input {...p} name="attendance.defaultStart" className="input font-mono" maxLength={5} defaultValue={String(values["attendance.defaultStart"])} />}
+        </Field>
+        <Field label={t("settings.grace")}>
+          {(p) => <input {...p} type="number" min={0} max={120} name="attendance.graceMinutes" className="input" defaultValue={String(values["attendance.graceMinutes"])} />}
+        </Field>
+        <Field label={t("settings.breakAllowed")}>
+          {(p) => <input {...p} type="number" min={0} max={600} name="attendance.breakAllowedMinutes" className="input" defaultValue={String(values["attendance.breakAllowedMinutes"])} />}
+        </Field>
+        <div className="sm:col-span-2 mt-2 text-[12px] font-bold uppercase tracking-[0.08em] text-muted">{t("nav.m11")}</div>
+        <label className="sm:col-span-2 flex items-start gap-2 text-[13px]">
+          <input type="checkbox" name="inventory.deductOnSale" className="mt-0.5 h-4 w-4 accent-[var(--sapphire)]" defaultChecked={values["inventory.deductOnSale"] === true} />
+          <span>
+            <b>{t("settings.deductOnSale")}</b>
+            <span className="block text-muted">{t("settings.deductOnSaleHint")}</span>
+          </span>
+        </label>
+        <Field label={t("settings.salesWindow")}>
+          {(p) => <input {...p} type="number" min={7} max={365} name="inventory.salesWindowDays" className="input" defaultValue={String(values["inventory.salesWindowDays"])} />}
+        </Field>
+        <Field label={t("settings.slowCover")}>
+          {(p) => <input {...p} type="number" min={1} max={3650} name="inventory.slowCoverDays" className="input" defaultValue={String(values["inventory.slowCoverDays"])} />}
+        </Field>
+        <Field label={t("settings.fastCover")}>
+          {(p) => <input {...p} type="number" min={1} max={365} name="inventory.fastCoverDays" className="input" defaultValue={String(values["inventory.fastCoverDays"])} />}
+        </Field>
       </fieldset>
       {!readOnly && (
         <div className="flex justify-end">

@@ -22,6 +22,16 @@ export const DEFAULT_SETTINGS = {
   "notify.declinePct": 10, // net sales below last year by more than this % → decline
   "notify.paceWarnPct": 90, // projected month-end achievement below this % → behind target
   "notify.trafficMissingDays": 2, // more missing traffic days than this in the month → reminder
+  /** Attendance */
+  "attendance.defaultStart": "10:00", // default scheduled shift start (HH:MM)
+  "attendance.graceMinutes": 5, // check-in up to this many minutes after start is not late
+  "attendance.breakAllowedMinutes": 60, // break longer than this = overrun
+  "notify.attendanceIssues": 3, // lates + absences in the month above this → notification
+  /** Inventory: sales deduct stock only when this is on (and stock data exists). */
+  "inventory.deductOnSale": false,
+  "inventory.slowCoverDays": 90, // stock lasting longer than this at the current sales rate = slow moving
+  "inventory.fastCoverDays": 14,
+  "inventory.salesWindowDays": 30,
   /** LFL: a store is comparable for a period when it was open for the full equivalent
    *  period last year AND at least this many months before the start of that period. */
   "lfl.minMonthsOpen": 12,

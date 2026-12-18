@@ -31,6 +31,15 @@ const BusinessSchema = z.object({
   "notify.declinePct": z.coerce.number().min(0).max(100),
   "notify.paceWarnPct": z.coerce.number().min(0).max(200),
   "notify.trafficMissingDays": z.coerce.number().int().min(0).max(31),
+  "notify.attendanceIssues": z.coerce.number().int().min(0).max(31),
+  "attendance.defaultStart": z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "attendance.timeFormat"),
+  "attendance.graceMinutes": z.coerce.number().int().min(0).max(120),
+  "attendance.breakAllowedMinutes": z.coerce.number().int().min(0).max(600),
+  // Checkbox: present = "on", absent = off.
+  "inventory.deductOnSale": z.preprocess((v) => v === "on" || v === "true", z.boolean()),
+  "inventory.slowCoverDays": z.coerce.number().int().min(1).max(3650),
+  "inventory.fastCoverDays": z.coerce.number().int().min(1).max(365),
+  "inventory.salesWindowDays": z.coerce.number().int().min(7).max(365),
 });
 
 export async function updateBusinessSettings(_: ActionResult | undefined, fd: FormData): Promise<ActionResult> {

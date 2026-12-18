@@ -160,6 +160,14 @@ model Store {
   transactions Transaction[]
   traffic      DailyTraffic[]
   targets      SalesTarget[]
+  attendance   AttendanceRecord[]
+  discipline   DisciplineRecord[]
+  checklists   ChecklistRun[]
+  maintenance  MaintenanceRecord[]
+  corrective   CorrectiveAction[]
+  stock        StockMovement[]
+  stockPolicy  StockPolicy[]
+  assessments  Assessment[]
 
   @@index([isActive])
   @@map("stores")
@@ -180,10 +188,18 @@ model Staff {
   createdAt    DateTime  @default(now()) @map("created_at")
   updatedAt    DateTime  @updatedAt @map("updated_at")
 
-  assignments StaffStoreAssignment[]
-  user        User?
-  sales       Transaction[]
-  targets     SalesTarget[]
+  assignments       StaffStoreAssignment[]
+  user              User?
+  sales             Transaction[]
+  targets           SalesTarget[]
+  assessments       Assessment[]
+  developmentGoals  DevelopmentGoal[]
+  trainingRecords   TrainingRecord[]
+  coachingRecords   CoachingRecord[]
+  careerEvents      CareerEvent[]
+  attendanceRecords AttendanceRecord[]
+  disciplineRecords DisciplineRecord[]
+  checklistRuns     ChecklistRun[]
 
   @@index([isActive])
   @@map("staff")
@@ -244,6 +260,8 @@ model Product {
   createdAt   DateTime          @default(now()) @map("created_at")
   updatedAt   DateTime          @updatedAt @map("updated_at")
   saleItems   TransactionItem[]
+  movements   StockMovement[]
+  stockPolicy StockPolicy[]
 
   @@index([categoryId])
   @@index([status])
@@ -425,4 +443,407 @@ model SalesTarget {
 
   @@index([storeId, month])
   @@map("sales_targets")
+}
+
+// ───────────────────────────── Phase 4: People development ─────────────────────────────
+
+/// Configurable assessment criteria, grouped by competency area.
+model AssessmentCriterion {
+  id          String            @id @default(cuid())
+  area        String // PRODUCT_KNOWLEDGE | CUSTOMER_SERVICE | COMMUNICATION | SELLING_SKILLS | <custom>
+  name        String
+  description String?
+  sortOrder   Int               @default(0) @map("sort_order")
+  isActive    Boolean           @default(true) @map("is_active")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  scores      AssessmentScore[]
+
+  @@unique([area, name])
+  @@map("assessment_criteria")
+}
+
+enum AssessmentType {
+  COMPETENCY
+  APPRAISAL
+}
+
+/// competency_assessments: one sitting, scored 1–5 per criterion.
+model Assessment {
+  id         String            @id @default(cuid())
+  staffId    String            @map("staff_id")
+  staff      Staff             @relation(fields: [staffId], references: [id])
+  storeId    String?           @map("store_id")
+  store      Store?            @relation(fields: [storeId], references: [id])
+  type       AssessmentType    @default(COMPETENCY)
+  date       DateTime          @db.Date
+  assessorId String?           @map("assessor_id")
+  average    Decimal?          @db.Decimal(4, 2)
+  rating     String? // appraisal rating, e.g. EXCEEDS / MEETS / BELOW
+  strengths  String?
+  gaps       String?
+  notes      String?
+  isDemo     Boolean           @default(false) @map("is_demo")
+  createdAt  DateTime          @default(now()) @map("created_at")
+  scores     AssessmentScore[]
+
+  @@index([staffId, date])
+  @@map("competency_assessments")
+}
+
+model AssessmentScore {
+  id           String              @id @default(cuid())
+  assessmentId String              @map("assessment_id")
+  assessment   Assessment          @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  criterionId  String              @map("criterion_id")
+  criterion    AssessmentCriterion @relation(fields: [criterionId], references: [id])
+  score        Int
+  comment      String?
+
+  @@unique([assessmentId, criterionId])
+  @@map("assessment_scores")
+}
+
+enum GoalStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+/// Individual Development Plan objective.
+model DevelopmentGoal {
+  id          String     @id @default(cuid())
+  staffId     String     @map("staff_id")
+  staff       Staff      @relation(fields: [staffId], references: [id])
+  area        String?
+  title       String
+  action      String? // what will be done
+  targetDate  DateTime?  @map("target_date") @db.Date
+  status      GoalStatus @default(OPEN)
+  evaluation  String? // how the improvement was evaluated
+  createdById String?    @map("created_by_id")
+  isDemo      Boolean    @default(false) @map("is_demo")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  @@index([staffId, status])
+  @@map("development_goals")
+}
+
+enum TrainingStatus {
+  ASSIGNED
+  COMPLETED
+  CANCELLED
+}
+
+model TrainingRecord {
+  id          String         @id @default(cuid())
+  staffId     String         @map("staff_id")
+  staff       Staff          @relation(fields: [staffId], references: [id])
+  title       String
+  provider    String?
+  date        DateTime       @db.Date
+  hours       Decimal?       @db.Decimal(6, 2)
+  status      TrainingStatus @default(ASSIGNED)
+  result      String?
+  createdById String?        @map("created_by_id")
+  isDemo      Boolean        @default(false) @map("is_demo")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  @@index([staffId, date])
+  @@map("training_records")
+}
+
+model CoachingRecord {
+  id           String    @id @default(cuid())
+  staffId      String    @map("staff_id")
+  staff        Staff     @relation(fields: [staffId], references: [id])
+  date         DateTime  @db.Date
+  coachId      String?   @map("coach_id") // user who coached
+  topic        String
+  notes        String?
+  followUp     String?   @map("follow_up")
+  followUpDate DateTime? @map("follow_up_date") @db.Date
+  isDemo       Boolean   @default(false) @map("is_demo")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([staffId, date])
+  @@map("coaching_records")
+}
+
+model CareerEvent {
+  id          String   @id @default(cuid())
+  staffId     String   @map("staff_id")
+  staff       Staff    @relation(fields: [staffId], references: [id])
+  date        DateTime @db.Date
+  type        String // PROMOTION | ROLE_CHANGE | RECOGNITION | CERTIFICATION
+  fromValue   String?  @map("from_value")
+  toValue     String?  @map("to_value")
+  notes       String?
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([staffId, date])
+  @@map("career_events")
+}
+
+// ───────────────────────────── Phase 4: Discipline & attendance ─────────────────────────────
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  ABSENT
+  LEAVE
+  SICK
+  OFF
+}
+
+/// attendance: one row per staff per day.
+model AttendanceRecord {
+  id             String           @id @default(cuid())
+  staffId        String           @map("staff_id")
+  staff          Staff            @relation(fields: [staffId], references: [id])
+  storeId        String           @map("store_id")
+  store          Store            @relation(fields: [storeId], references: [id])
+  date           DateTime         @db.Date
+  status         AttendanceStatus
+  scheduledStart String?          @map("scheduled_start") // HH:MM
+  checkIn        String?          @map("check_in")
+  checkOut       String?          @map("check_out")
+  lateMinutes    Int              @default(0) @map("late_minutes")
+  breakMinutes   Int?             @map("break_minutes")
+  leaveType      String?          @map("leave_type")
+  note           String?
+  recordedById   String?          @map("recorded_by_id")
+  isDemo         Boolean          @default(false) @map("is_demo")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  @@unique([staffId, date])
+  @@index([storeId, date])
+  @@map("attendance")
+}
+
+/// The four stages are kept apart on purpose: an observation is not an accusation,
+/// a report is not a verified fact, and only a verified violation can lead to formal action.
+enum DisciplineStage {
+  OBSERVATION
+  REPORTED
+  VERIFIED
+  FORMAL_ACTION
+  DISMISSED
+}
+
+model DisciplineRecord {
+  id             String          @id @default(cuid())
+  staffId        String          @map("staff_id")
+  staff          Staff           @relation(fields: [staffId], references: [id])
+  storeId        String          @map("store_id")
+  store          Store           @relation(fields: [storeId], references: [id])
+  date           DateTime        @db.Date
+  category       String // LATE | ABSENCE | BREAK_OVERRUN | SOP_VIOLATION | CONDUCT | OTHER
+  description    String
+  stage          DisciplineStage @default(OBSERVATION)
+  recordedById   String?         @map("recorded_by_id")
+  verifiedById   String?         @map("verified_by_id")
+  verifiedAt     DateTime?       @map("verified_at")
+  formalAction   String?         @map("formal_action") // VERBAL_WARNING | WRITTEN_WARNING | SP1 | SP2 | SP3 | SUSPENSION
+  followUpAction String?         @map("follow_up_action")
+  followUpDue    DateTime?       @map("follow_up_due") @db.Date
+  evaluation     String?
+  isDemo         Boolean         @default(false) @map("is_demo")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+
+  @@index([staffId, date])
+  @@index([storeId, stage])
+  @@map("discipline_records")
+}
+
+/// Evidence files (images/PDF), size-limited, served only through a permission-checked route.
+model Attachment {
+  id           String   @id @default(cuid())
+  entity       String // discipline | checklist | maintenance
+  entityId     String   @map("entity_id")
+  filename     String
+  mime         String
+  size         Int
+  data         Bytes
+  uploadedById String?  @map("uploaded_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([entity, entityId])
+  @@map("attachments")
+}
+
+// ───────────────────────────── Phase 4: Store operations ─────────────────────────────
+
+model ChecklistTemplate {
+  id        String                  @id @default(cuid())
+  name      String                  @unique
+  type      String // OPENING | CLOSING | CLEANING | DISPLAY | STOCKROOM | CASHIER | SOP | AUDIT | CUSTOM
+  isActive  Boolean                 @default(true) @map("is_active")
+  createdAt DateTime                @default(now()) @map("created_at")
+  updatedAt DateTime                @updatedAt @map("updated_at")
+  items     ChecklistTemplateItem[]
+  runs      ChecklistRun[]
+
+  @@map("checklist_templates")
+}
+
+model ChecklistTemplateItem {
+  id         String            @id @default(cuid())
+  templateId String            @map("template_id")
+  template   ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  text       String
+  required   Boolean           @default(true)
+  sortOrder  Int               @map("sort_order")
+
+  @@map("checklist_template_items")
+}
+
+enum ChecklistStatus {
+  ASSIGNED
+  SUBMITTED
+  CORRECTION_REQUESTED
+  APPROVED
+}
+
+/// operational_checklists: one assigned checklist for a store and day.
+/// Items are copied from the template so later template edits don't rewrite history.
+model ChecklistRun {
+  id            String             @id @default(cuid())
+  templateId    String             @map("template_id")
+  template      ChecklistTemplate  @relation(fields: [templateId], references: [id])
+  storeId       String             @map("store_id")
+  store         Store              @relation(fields: [storeId], references: [id])
+  date          DateTime           @db.Date
+  assigneeId    String?            @map("assignee_id")
+  assignee      Staff?             @relation(fields: [assigneeId], references: [id])
+  status        ChecklistStatus    @default(ASSIGNED)
+  submittedById String?            @map("submitted_by_id")
+  submittedAt   DateTime?          @map("submitted_at")
+  reviewedById  String?            @map("reviewed_by_id")
+  reviewedAt    DateTime?          @map("reviewed_at")
+  reviewNote    String?            @map("review_note")
+  createdById   String?            @map("created_by_id")
+  isDemo        Boolean            @default(false) @map("is_demo")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+  items         ChecklistRunItem[]
+
+  @@unique([templateId, storeId, date])
+  @@index([storeId, date])
+  @@index([status])
+  @@map("operational_checklists")
+}
+
+model ChecklistRunItem {
+  id        String       @id @default(cuid())
+  runId     String       @map("run_id")
+  run       ChecklistRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  text      String
+  required  Boolean
+  sortOrder Int          @map("sort_order")
+  checked   Boolean      @default(false)
+  note      String?
+
+  @@map("operational_checklist_items")
+}
+
+enum WorkStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+  CANCELLED
+}
+
+model MaintenanceRecord {
+  id          String     @id @default(cuid())
+  storeId     String     @map("store_id")
+  store       Store      @relation(fields: [storeId], references: [id])
+  date        DateTime   @db.Date
+  area        String
+  description String
+  vendor      String?
+  cost        Decimal?   @db.Decimal(14, 2)
+  status      WorkStatus @default(OPEN)
+  doneAt      DateTime?  @map("done_at") @db.Date
+  createdById String?    @map("created_by_id")
+  isDemo      Boolean    @default(false) @map("is_demo")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  @@index([storeId, status])
+  @@map("maintenance_records")
+}
+
+model CorrectiveAction {
+  id          String     @id @default(cuid())
+  storeId     String     @map("store_id")
+  store       Store      @relation(fields: [storeId], references: [id])
+  source      String // CHECKLIST | AUDIT | MAINTENANCE | OTHER
+  sourceId    String?    @map("source_id")
+  description String
+  owner       String?
+  dueDate     DateTime?  @map("due_date") @db.Date
+  status      WorkStatus @default(OPEN)
+  resolution  String?
+  closedAt    DateTime?  @map("closed_at")
+  createdById String?    @map("created_by_id")
+  isDemo      Boolean    @default(false) @map("is_demo")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  @@index([storeId, status])
+  @@map("corrective_actions")
+}
+
+// ───────────────────────────── Phase 4: Inventory ─────────────────────────────
+
+enum MovementType {
+  OPENING // initial stock count when a store starts tracking a product
+  IN // receipt from supplier / warehouse
+  TRANSFER_IN
+  OUT // returns to warehouse, damages written off, samples...
+  TRANSFER_OUT
+  SALE // generated from a transaction (only when the integration is enabled)
+  SALE_REVERSAL // generated when a sale is edited or voided
+  ADJUSTMENT // stock-count correction, signed
+}
+
+/// inventory_movements: the only source of stock. Stock on hand = Σ quantity (signed).
+model StockMovement {
+  id            String       @id @default(cuid())
+  storeId       String       @map("store_id")
+  store         Store        @relation(fields: [storeId], references: [id])
+  productId     String       @map("product_id")
+  product       Product      @relation(fields: [productId], references: [id])
+  date          DateTime     @db.Date
+  type          MovementType
+  quantity      Int // signed: + adds stock, − removes it
+  reference     String?
+  note          String?
+  transactionId String?      @map("transaction_id")
+  createdById   String?      @map("created_by_id")
+  isDemo        Boolean      @default(false) @map("is_demo")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  @@index([storeId, productId, date])
+  @@index([transactionId])
+  @@map("inventory_movements")
+}
+
+/// inventory: per store × product replenishment policy.
+model StockPolicy {
+  id         String  @id @default(cuid())
+  storeId    String  @map("store_id")
+  store      Store   @relation(fields: [storeId], references: [id])
+  productId  String  @map("product_id")
+  product    Product @relation(fields: [productId], references: [id])
+  minStock   Int     @map("min_stock")
+  reorderQty Int?    @map("reorder_qty")
+
+  @@unique([storeId, productId])
+  @@map("inventory")
 }

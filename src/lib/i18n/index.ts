@@ -31,3 +31,9 @@ export function fmtDate(locale: Locale, d: Date | string | null | undefined, wit
     timeZone: withTime ? "Asia/Jakarta" : "UTC", // @db.Date values are UTC midnight
   }).format(date);
 }
+
+/** Label for a configurable code (e.g. a custom competency area): translated if known, otherwise the code itself. */
+export function labelOr(t: T, key: string, fallback: string) {
+  const v = t(key as DictKey);
+  return v === key ? fallback : v;
+}

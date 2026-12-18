@@ -12,6 +12,7 @@ import { computeLine, sumInvoice, centsToDecimal, type LineResult } from "@/lib/
 import { dateFromIso, isoDate, todayInTz } from "@/lib/dates";
 import { COUNTRY_SET, CUSTOMER_TYPES } from "@/lib/countries";
 import type { Prisma } from "@/generated/prisma/client";
+import { postSaleMovements } from "@/lib/inventory";
 
 const ItemSchema = z.object({
   productId: z.string().min(1, "common.required"),
@@ -163,6 +164,8 @@ export async function createSale(payload: SalePayload): Promise<ActionResult> {
         include: { items: true },
       });
       await audit(tx, { userId: u.id, action: "CREATE", entity: "transaction", entityId: created.id, after: created, ip });
+      // Stock deduction (only when enabled in Settings and the product is tracked at this store).
+      await postSaleMovements(tx, { id: created.id, storeId: created.storeId, date: created.date, userId: u.id }, "sale", lines);
       return created;
     });
     revalidatePath("/sales");
@@ -201,6 +204,9 @@ export async function updateSale(id: string, payload: SalePayload): Promise<Acti
         include: { items: true },
       });
       await audit(tx, { userId: u.id, action: "UPDATE", entity: "transaction", entityId: id, before: snapshot(before), after, ip });
+      // Stock: reverse what this invoice deducted, then deduct the corrected lines (ledger stays traceable).
+      await postSaleMovements(tx, { id, storeId: before.storeId, date: before.date, userId: u.id }, "reverse");
+      await postSaleMovements(tx, { id, storeId: after.storeId, date: after.date, userId: u.id }, "sale", lines);
     });
     revalidatePath("/sales");
     revalidatePath(`/sales/${id}`);
@@ -225,6 +231,7 @@ export async function voidSale(id: string, reason: string): Promise<ActionResult
         data: { status: "VOID", voidReason: r.data, voidedAt: new Date(), voidedById: u.id, updatedById: u.id },
       });
       await audit(tx, { userId: u.id, action: "VOID", entity: "transaction", entityId: id, before: { status: before.status }, after: { status: after.status, voidReason: r.data }, ip });
+      await postSaleMovements(tx, { id, storeId: before.storeId, date: before.date, userId: u.id }, "reverse");
     });
     revalidatePath("/sales");
     revalidatePath(`/sales/${id}`);

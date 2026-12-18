@@ -10,6 +10,9 @@ import { addDays, daysBetween, monthsInRange, shiftYears } from "@/lib/kpi/perio
 import { fmtNum, fmtPct, fmtRange } from "@/lib/kpi/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/analytics/Kpi";
+import { db } from "@/lib/db";
+import { stockOnHand } from "@/lib/inventory";
+import { dateFromIso } from "@/lib/dates";
 
 export const metadata: Metadata = { title: "Notification Center" };
 
@@ -56,16 +59,50 @@ export default async function NotificationsPage() {
       };
     });
 
+  const COUNT_KINDS = ["trafficMissing", "checklistOverdue", "approvalPending", "attendanceIssues", "lowStock"];
+  const valueText = (kind: string, v: number) => (COUNT_KINDS.includes(kind) ? fmtNum(locale, v) : fmtPct(locale, v));
+  const href = (kind: string, storeId: string) =>
+    kind === "trafficMissing" ? `/sales/traffic?store=${storeId}` : kind === "lowConversion" ? `/kpi?store=${storeId}` : `/?store=${storeId}`;
   const th = {
     scrMinPct: Number(f.settings["notify.scrMinPct"]),
     declinePct: Number(f.settings["notify.declinePct"]),
     paceWarnPct: Number(f.settings["notify.paceWarnPct"]),
     trafficMissingDays: Number(f.settings["notify.trafficMissingDays"]),
   };
-  const alerts = evaluateAlerts(rows, th);
-  const valueText = (kind: string, v: number) => (kind === "trafficMissing" ? fmtNum(locale, v) : fmtPct(locale, v));
-  const href = (kind: string, storeId: string) =>
-    kind === "trafficMissing" ? `/sales/traffic?store=${storeId}` : kind === "lowConversion" ? `/kpi?store=${storeId}` : `/?store=${storeId}`;
+  const salesAlerts = evaluateAlerts(rows, th);
+
+  // Phase 4 alerts: overdue checklists, pending approvals, attendance issues, low stock.
+  type OpsAlert = { kind: string; severity: Severity; storeId: string; storeName: string; value: number; href: string };
+  const ops: OpsAlert[] = [];
+  const active = f.stores.filter((s) => f.storeIds.includes(s.id) && s.isActive);
+  const today = dateFromIso(f.today);
+  const monthStart = dateFromIso(r.from);
+  const [runs, discipline, attendance] = await Promise.all([
+    db.checklistRun.groupBy({ by: ["storeId", "status"], where: { storeId: { in: f.storeIds }, OR: [{ status: "SUBMITTED" }, { status: { in: ["ASSIGNED", "CORRECTION_REQUESTED"] }, date: { lt: today } }] }, _count: true }),
+    db.disciplineRecord.groupBy({ by: ["storeId"], where: { storeId: { in: f.storeIds }, stage: "REPORTED" }, _count: true }),
+    db.attendanceRecord.groupBy({ by: ["storeId", "staffId"], where: { storeId: { in: f.storeIds }, date: { gte: monthStart, lte: today }, status: { in: ["LATE", "ABSENT"] } }, _count: true }),
+  ]);
+  const attLimit = Number(f.settings["notify.attendanceIssues"]);
+  for (const st of active) {
+    const overdue = runs.filter((x) => x.storeId === st.id && x.status !== "SUBMITTED").reduce((a, x) => a + x._count, 0);
+    const submitted = runs.filter((x) => x.storeId === st.id && x.status === "SUBMITTED").reduce((a, x) => a + x._count, 0);
+    const reported = discipline.find((x) => x.storeId === st.id)?._count ?? 0;
+    const people = attendance.filter((x) => x.storeId === st.id && x._count > attLimit).length;
+    if (overdue) ops.push({ kind: "checklistOverdue", severity: "warning", storeId: st.id, storeName: st.name, value: overdue, href: `/operations?store=${st.id}` });
+    if (submitted + reported) ops.push({ kind: "approvalPending", severity: "info", storeId: st.id, storeName: st.name, value: submitted + reported, href: submitted ? "/operations?tab=review" : "/discipline?tab=cases&stage=REPORTED" });
+    if (people) ops.push({ kind: "attendanceIssues", severity: "warning", storeId: st.id, storeName: st.name, value: people, href: `/discipline?tab=recap&store=${st.id}` });
+    const policies = await db.stockPolicy.findMany({ where: { storeId: st.id } });
+    if (policies.length) {
+      const oh = await stockOnHand(st.id);
+      const low = policies.filter((p) => oh.has(p.productId) && oh.get(p.productId)!.onHand < p.minStock).length;
+      if (low) ops.push({ kind: "lowStock", severity: low > 3 ? "critical" : "warning", storeId: st.id, storeName: st.name, value: low, href: `/inventory?store=${st.id}` });
+    }
+  }
+  const order: Record<Severity, number> = { critical: 0, warning: 1, info: 2, good: 3 };
+  const alerts = [
+    ...salesAlerts.map((a) => ({ ...a, href: href(a.kind, a.storeId) })),
+    ...ops,
+  ].sort((a, b) => order[a.severity] - order[b.severity]);
 
   return (
     <>
@@ -80,7 +117,7 @@ export default async function NotificationsPage() {
                 const Icon = ICON[a.severity];
                 return (
                   <li key={i}>
-                    <Link href={href(a.kind, a.storeId)} className="flex items-start gap-3 rounded-lg px-2 py-3 hover:bg-panel-2">
+                    <Link href={a.href} className="flex items-start gap-3 rounded-lg px-2 py-3 hover:bg-panel-2">
                       <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONE[a.severity]}`}>
                         <Icon size={17} aria-hidden />
                       </span>
@@ -109,11 +146,9 @@ export default async function NotificationsPage() {
               <div className="flex justify-between"><dt className="text-muted">{t("notif.th.decline")}</dt><dd className="font-semibold">−{th.declinePct}%</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{t("notif.th.pace")}</dt><dd className="font-semibold">{th.paceWarnPct}%</dd></div>
               <div className="flex justify-between"><dt className="text-muted">{t("notif.th.traffic")}</dt><dd className="font-semibold">{th.trafficMissingDays}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">{t("notif.th.attendance")}</dt><dd className="font-semibold">{attLimit}</dd></div>
             </dl>
             <Link href="/settings?tab=business" className="mt-3 inline-block text-[12px] font-semibold text-sapphire hover:underline">{t("notif.edit")}</Link>
-          </Card>
-          <Card title={t("notif.later")}>
-            <p className="text-[12.5px] text-muted">{t("notif.laterBody")}</p>
           </Card>
         </div>
       </div>
