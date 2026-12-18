@@ -154,6 +154,11 @@ All figures come from `src/lib/kpi/` and are computed in PostgreSQL from saved r
 - `public/sw.js` registers in production builds only. **Pages and API responses are never cached** (they hold one user's business data); only `/offline.html`, icons and hashed `/_next/static` files are. An offline navigation shows `/offline.html`. Behaviour is covered by `tests/sw.test.ts`.
 - The proxy lets the manifest, service worker, offline page and icons load without a session. Settings → Appearance has an "Install app" card (install button where the browser supports it, Safari steps on iPhone/iPad).
 
+### Product master import
+`scripts/product-import.mjs` loads an article list (columns Brand, SKU, Line, EAN, Description, RRP):
+1. `node scripts/product-import.mjs preview master.xlsx review.xlsx` writes a review file with a **proposed** category per article (from brand, line and description keywords; anything unmatched follows the majority of its line). Check or change the *Kategori* column.
+2. `node scripts/product-import.mjs import review.xlsx <env-file|-> [--apply]` upserts by SKU (dry run without `--apply`): name = Description, price = RRP, description = brand · line · EAN · material. Re-running updates, never duplicates. One audit row is written per import.
+
 ### Data integrity rules (enforced in the database)
 - `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.
 - Stores, staff, categories and products are **deactivated, never deleted**; foreign keys have no cascade, so a store or category with history cannot be removed.
