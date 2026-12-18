@@ -1,5 +1,122 @@
-import { ModulePlaceholder } from "@/components/shell/ModulePlaceholder";
+import Link from "next/link";
+import type { Metadata } from "next";
+import { AlertTriangle, CheckCircle2, Info, OctagonAlert } from "lucide-react";
+import { requirePermission } from "@/lib/auth/current";
+import { getT } from "@/lib/i18n/server";
+import { resolveFilter } from "@/lib/kpi/filter";
+import { salesTargets, totalsByStore } from "@/lib/kpi/engine";
+import { evaluateAlerts, type Severity } from "@/lib/kpi/alerts";
+import { addDays, daysBetween, monthsInRange, shiftYears } from "@/lib/kpi/periods";
+import { fmtNum, fmtPct, fmtRange } from "@/lib/kpi/format";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Card } from "@/components/analytics/Kpi";
 
-export default function Page() {
-  return <ModulePlaceholder href="/notifications" />;
+export const metadata: Metadata = { title: "Notification Center" };
+
+const ICON: Record<Severity, typeof Info> = { critical: OctagonAlert, warning: AlertTriangle, info: Info, good: CheckCircle2 };
+const TONE: Record<Severity, string> = { critical: "text-neg bg-neg-soft", warning: "text-warn bg-warn-soft", info: "text-sapphire bg-[color-mix(in_srgb,var(--sapphire)_12%,transparent)]", good: "text-pos bg-pos-soft" };
+
+/** Month-to-date alerts per store, computed live from saved data with the configured thresholds. */
+export default async function NotificationsPage() {
+  await requirePermission("notification", "view");
+  const { t, locale } = await getT();
+  const f = await resolveFilter({ period: "month" }, "month");
+  const r = f.period.current; // month to date
+  const ly = { from: shiftYears(r.from, -1), to: shiftYears(r.to, -1) };
+  const [cur, last, tg] = await Promise.all([
+    totalsByStore(f.storeIds, r),
+    totalsByStore(f.storeIds, ly),
+    salesTargets(f.storeIds, f.period.full, "NONE"),
+  ]);
+  const daysInMonth = monthsInRange(f.period.full)[0].daysInMonth;
+  const elapsed = daysBetween(r);
+  const pastDays = Math.max(0, elapsed - 1); // traffic for today may still be pending
+
+  const rows = f.stores
+    .filter((s) => f.storeIds.includes(s.id) && s.isActive)
+    .map((s) => {
+      const c = cur.get(s.id);
+      // Past days in range when the store was open, minus days with traffic (excluding today).
+      const openFrom = s.openingDate && s.openingDate > r.from ? s.openingDate : r.from;
+      const yesterday = addDays(r.to, -1);
+      const openPast = openFrom > yesterday ? 0 : daysBetween({ from: openFrom, to: yesterday });
+      const trafficPast = Math.min(c?.trafficDays ?? 0, pastDays);
+      return {
+        storeId: s.id,
+        storeName: s.name,
+        net: c?.net ?? 0,
+        lyNet: last.get(s.id)?.net ?? 0,
+        monthTarget: tg.byKey.get(s.id) ?? null,
+        invoicesOnTrafficDays: c?.invoicesOnTrafficDays ?? 0,
+        traffic: c?.traffic ?? 0,
+        trafficDays: c?.trafficDays ?? 0,
+        elapsedDays: elapsed,
+        daysInMonth,
+        missingTrafficDays: Math.max(0, openPast - trafficPast),
+      };
+    });
+
+  const th = {
+    scrMinPct: Number(f.settings["notify.scrMinPct"]),
+    declinePct: Number(f.settings["notify.declinePct"]),
+    paceWarnPct: Number(f.settings["notify.paceWarnPct"]),
+    trafficMissingDays: Number(f.settings["notify.trafficMissingDays"]),
+  };
+  const alerts = evaluateAlerts(rows, th);
+  const valueText = (kind: string, v: number) => (kind === "trafficMissing" ? fmtNum(locale, v) : fmtPct(locale, v));
+  const href = (kind: string, storeId: string) =>
+    kind === "trafficMissing" ? `/sales/traffic?store=${storeId}` : kind === "lowConversion" ? `/kpi?store=${storeId}` : `/?store=${storeId}`;
+
+  return (
+    <>
+      <PageHeader title={t("nav.notifications")} subtitle={`${t("notif.subtitle")} · ${fmtRange(locale, r.from, r.to)}`} crumbs={[{ label: t("nav.home"), href: "/" }, { label: t("nav.notifications") }]} />
+      <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
+        <Card title={t("notif.active", { n: alerts.length })}>
+          {alerts.length === 0 ? (
+            <p className="py-8 text-center text-[13px] text-muted">{t("notif.none")}</p>
+          ) : (
+            <ul className="divide-y divide-[var(--border)]">
+              {alerts.map((a, i) => {
+                const Icon = ICON[a.severity];
+                return (
+                  <li key={i}>
+                    <Link href={href(a.kind, a.storeId)} className="flex items-start gap-3 rounded-lg px-2 py-3 hover:bg-panel-2">
+                      <span className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg ${TONE[a.severity]}`}>
+                        <Icon size={17} aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">{t(`notif.kind.${a.kind}` as never)}</span>
+                          <span className={`badge ${a.severity === "critical" ? "badge-neg" : a.severity === "warning" ? "badge-warn" : a.severity === "good" ? "badge-pos" : "badge-muted"}`}>
+                            {t(`notif.sev.${a.severity}` as never)}
+                          </span>
+                        </span>
+                        <span className="block text-[12.5px] text-muted">
+                          {a.storeName} · {t(`notif.msg.${a.kind}` as never, { v: valueText(a.kind, a.value) ?? "" })}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+        <div className="space-y-5">
+          <Card title={t("notif.thresholds")}>
+            <dl className="space-y-2 text-[13px]">
+              <div className="flex justify-between"><dt className="text-muted">{t("notif.th.scr")}</dt><dd className="font-semibold">{th.scrMinPct}%</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">{t("notif.th.decline")}</dt><dd className="font-semibold">−{th.declinePct}%</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">{t("notif.th.pace")}</dt><dd className="font-semibold">{th.paceWarnPct}%</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">{t("notif.th.traffic")}</dt><dd className="font-semibold">{th.trafficMissingDays}</dd></div>
+            </dl>
+            <Link href="/settings?tab=business" className="mt-3 inline-block text-[12px] font-semibold text-sapphire hover:underline">{t("notif.edit")}</Link>
+          </Card>
+          <Card title={t("notif.later")}>
+            <p className="text-[12.5px] text-muted">{t("notif.laterBody")}</p>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
 }

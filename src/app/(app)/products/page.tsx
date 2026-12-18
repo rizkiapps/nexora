@@ -5,9 +5,10 @@ import { can, requirePermission } from "@/lib/auth/current";
 import { getT } from "@/lib/i18n/server";
 import { fmtMoney } from "@/lib/i18n";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ComingSoon, DemoBadge, EmptyState } from "@/components/ui/States";
+import { DemoBadge, EmptyState } from "@/components/ui/States";
 import { SearchBox, UrlSelect } from "@/components/ui/SearchBox";
 import { Tabs } from "@/components/ui/Tabs";
+import { ProductAnalytics } from "./ProductAnalytics";
 import { ProductForm } from "./ProductForm";
 
 export const metadata: Metadata = { title: "Product Intelligence" };
@@ -42,7 +43,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
       current={tab}
       tabs={[
         { key: "master", label: t("tab.master") },
-        { key: "analytics", label: t("tab.analytics"), badge: t("nav.phase", { n: 3 }) },
+        { key: "analytics", label: t("tab.analytics") },
       ]}
     />
   );
@@ -51,7 +52,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
       <>
         {header}
         {tabs}
-        <ComingSoon title={t("soon.title", { n: 3 })} body={t("soon.body")} />
+        <ProductAnalytics sp={sp} t={t} locale={locale} />
       </>
     );
   }

@@ -15,6 +15,13 @@ export const DEFAULT_SETTINGS = {
   "sales.netSalesDefinition": "GROSS_MINUS_DISCOUNT", // Net = Qty × Unit Price − Discount
   "kpi.eptDefinition": "NET_SALES_PER_TRAFFIC", // EPT = Net Sales / Traffic (configurable)
   "kpi.aurDefinition": "NET_SALES_PER_UNIT", // AUR = Net Sales / Units (configurable)
+  /** Target for a range: DAILY = monthly target × days in range / days in month; NONE = full monthly targets. */
+  "kpi.targetProration": "DAILY",
+  /** Notification thresholds */
+  "notify.scrMinPct": 10, // SCR below this % → low conversion
+  "notify.declinePct": 10, // net sales below last year by more than this % → decline
+  "notify.paceWarnPct": 90, // projected month-end achievement below this % → behind target
+  "notify.trafficMissingDays": 2, // more missing traffic days than this in the month → reminder
   /** LFL: a store is comparable for a period when it was open for the full equivalent
    *  period last year AND at least this many months before the start of that period. */
   "lfl.minMonthsOpen": 12,

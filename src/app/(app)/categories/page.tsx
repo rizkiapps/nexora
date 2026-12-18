@@ -3,16 +3,18 @@ import { db } from "@/lib/db";
 import { can, requirePermission } from "@/lib/auth/current";
 import { getT } from "@/lib/i18n/server";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ActiveBadge, ComingSoon, EmptyState } from "@/components/ui/States";
+import { ActiveBadge, EmptyState } from "@/components/ui/States";
 import { Tabs } from "@/components/ui/Tabs";
+import { CategoryAnalytics } from "./CategoryAnalytics";
 import { CategoryActiveToggle, CategoryForm } from "./CategoryForm";
 
 export const metadata: Metadata = { title: "Category Management" };
 
 export default async function CategoriesPage({ searchParams }: PageProps<"/categories">) {
   const user = await requirePermission("category", "view");
-  const { t } = await getT();
-  const tab = (await searchParams).tab === "analytics" ? "analytics" : "master";
+  const { t, locale } = await getT();
+  const sp = await searchParams;
+  const tab = sp.tab === "analytics" ? "analytics" : "master";
 
   const tabs = (
     <Tabs
@@ -20,7 +22,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
       current={tab}
       tabs={[
         { key: "master", label: t("tab.master") },
-        { key: "analytics", label: t("tab.analytics"), badge: t("nav.phase", { n: 3 }) },
+        { key: "analytics", label: t("tab.analytics") },
       ]}
     />
   );
@@ -39,7 +41,7 @@ export default async function CategoriesPage({ searchParams }: PageProps<"/categ
       <>
         {header}
         {tabs}
-        <ComingSoon title={t("soon.title", { n: 3 })} body={t("soon.body")} />
+        <CategoryAnalytics sp={sp} t={t} locale={locale} />
       </>
     );
   }

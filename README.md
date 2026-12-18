@@ -13,7 +13,7 @@ Built with Next.js 16 (App Router, Server Functions), TypeScript, Tailwind CSS 4
 |---|---|---|
 | **1 — Foundation** | Auth & sessions, 6 roles + permission matrix, store scoping, Store Management, Staff Directory with assignment history, Category & Product master, Audit Trail, Settings (theme light/dark, wallpaper, language ID/EN, business rules) | **Done and tested** |
 | **2 — Sales Engine** | Invoice entry (multi-SKU, one salesperson, live totals, amount-or-% discount), edit with full history, final void with reason, duplicate-invoice prevention, customer country/city/type, daily traffic entry (zero ≠ not entered), monthly targets (store / category / staff × Net sales, UPT, ATV, SCR) | **Done and tested** |
-| 3 — Analytics Engine | KPI engine (daily → yearly), Executive Dashboard, LFL, category/product/customer/staff analytics, notifications | Not started |
+| **3 — Analytics Engine** | KPI engine (daily, weekly, monthly, quarterly, semester, yearly, custom; fiscal-aware), Executive Dashboard, KPI scorecard & store comparison, LFL with comparable-store rules, category / product / customer / staff analytics with individual scorecards, Notification Center with configurable thresholds | **Done and tested** |
 | 4 — People & Operations | People Development, Discipline & Attendance, Store Operations checklists, Inventory | Not started |
 | 5 — Reporting | Report Center, Excel & PDF export, insights, store comparison | Not started |
 | 6 — QA | Full test sweep, performance, responsive pass | Ongoing per phase |
@@ -121,6 +121,17 @@ tests/                     vitest: rules + database integrity
 - No inventory movement is generated yet: inventory integration arrives in Phase 4 and only applies once configured.
 - Traffic: one count per store per day; an empty day is *not entered*, which is different from 0. SCR shows N/A when traffic is missing or 0.
 - Targets: monthly, positive, one per store × month × metric × scope (enforced with `NULLS NOT DISTINCT`).
+
+### Analytics rules (Phase 3)
+All figures come from `src/lib/kpi/` and are computed in PostgreSQL from saved records; voided invoices never count.
+- **Periods**: week start and fiscal-year start follow Settings. A running period is cut at today and compared with the **same number of days** of the previous period and of the same dates last year (29 Feb → 28 Feb).
+- **Ratios from totals**: SCR = transactions ÷ traffic, UPT = units ÷ transactions, ATV = net ÷ transactions, AUR = net ÷ units, EPT = net ÷ traffic (EPT/AUR switchable to gross in Settings). Never an average of daily ratios; a zero denominator shows N/A.
+- **Traffic**: SCR and EPT use only days whose traffic was entered (invoices and sales of those days ÷ their traffic); coverage is shown so a missing day is never read as zero visitors.
+- **Targets**: monthly targets summed across stores; for a partial period either prorated by days (default) or the full monthly target (Settings). No target → "No target set", never 0%.
+- **LFL**: a store is comparable when its opening date is known, it opened ≥ N months (default 12) before the period, it was open for the whole same period last year, it has not closed, and it had sales last year. Excluded stores are listed with the reason. Category LFL uses comparable stores only.
+- **Staff**: results are attributed to the salesperson on each invoice; they stay with the person after transfers or deactivation.
+- **Products**: "lowest sellers" is a sales ranking only; no product is labelled slow-moving until stock data exists (Phase 4).
+- **Notifications** are evaluated live from month-to-date data: target achieved, behind target pace (run-rate projection), decline vs last year, low SCR, missing traffic days.
 
 ### Data integrity rules (enforced in the database)
 - `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.

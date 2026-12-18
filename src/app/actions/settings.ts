@@ -24,6 +24,13 @@ const BusinessSchema = z.object({
   "business.fiscalYearStartMonth": z.coerce.number().int().min(1).max(12),
   "business.currency": z.enum(["IDR", "USD", "SGD", "MYR"]),
   "lfl.minMonthsOpen": z.coerce.number().int().min(0).max(60),
+  "kpi.targetProration": z.enum(["DAILY", "NONE"]),
+  "kpi.eptDefinition": z.enum(["NET_SALES_PER_TRAFFIC", "GROSS_SALES_PER_TRAFFIC"]),
+  "kpi.aurDefinition": z.enum(["NET_SALES_PER_UNIT", "GROSS_SALES_PER_UNIT"]),
+  "notify.scrMinPct": z.coerce.number().min(0).max(100),
+  "notify.declinePct": z.coerce.number().min(0).max(100),
+  "notify.paceWarnPct": z.coerce.number().min(0).max(200),
+  "notify.trafficMissingDays": z.coerce.number().int().min(0).max(31),
 });
 
 export async function updateBusinessSettings(_: ActionResult | undefined, fd: FormData): Promise<ActionResult> {

@@ -10,6 +10,8 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { DemoBadge } from "@/components/ui/States";
 import { VoidButton } from "./VoidButton";
 
+export const metadata = { title: "Transaction" };
+
 export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]">) {
   const user = await requirePermission("sales", "view");
   const { id } = await params;

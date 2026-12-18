@@ -73,6 +73,43 @@ export function BusinessForm({ values, readOnly }: { values: Record<string, stri
         <Field label={t("settings.lflMinMonths")} hint={t("store.openingHint")} error={err(fe["lfl.minMonthsOpen"])}>
           {(p) => <input {...p} type="number" min={0} max={60} name="lfl.minMonthsOpen" className="input" defaultValue={String(values["lfl.minMonthsOpen"])} />}
         </Field>
+        <Field label={t("settings.targetProration")} hint={t("settings.targetProrationHint")}>
+          {(p) => (
+            <select {...p} name="kpi.targetProration" className="input" defaultValue={String(values["kpi.targetProration"])}>
+              <option value="DAILY">{t("settings.prorationDAILY")}</option>
+              <option value="NONE">{t("settings.prorationNONE")}</option>
+            </select>
+          )}
+        </Field>
+        <Field label={t("settings.eptDef")}>
+          {(p) => (
+            <select {...p} name="kpi.eptDefinition" className="input" defaultValue={String(values["kpi.eptDefinition"])}>
+              <option value="NET_SALES_PER_TRAFFIC">Net sales ÷ traffic</option>
+              <option value="GROSS_SALES_PER_TRAFFIC">Gross sales ÷ traffic</option>
+            </select>
+          )}
+        </Field>
+        <Field label={t("settings.aurDef")}>
+          {(p) => (
+            <select {...p} name="kpi.aurDefinition" className="input" defaultValue={String(values["kpi.aurDefinition"])}>
+              <option value="NET_SALES_PER_UNIT">Net sales ÷ unit</option>
+              <option value="GROSS_SALES_PER_UNIT">Gross sales ÷ unit</option>
+            </select>
+          )}
+        </Field>
+        <div className="sm:col-span-2 mt-2 text-[12px] font-bold uppercase tracking-[0.08em] text-muted">{t("notif.thresholds")}</div>
+        {(
+          [
+            ["notify.scrMinPct", "notif.th.scr", 100],
+            ["notify.declinePct", "notif.th.decline", 100],
+            ["notify.paceWarnPct", "notif.th.pace", 200],
+            ["notify.trafficMissingDays", "notif.th.traffic", 31],
+          ] as const
+        ).map(([name, label, max]) => (
+          <Field key={name} label={t(label)} error={err(fe[name])}>
+            {(p) => <input {...p} type="number" min={0} max={max} step="any" name={name} className="input" defaultValue={String(values[name])} />}
+          </Field>
+        ))}
       </fieldset>
       {!readOnly && (
         <div className="flex justify-end">

@@ -12,7 +12,7 @@ export type NavItem = {
 };
 
 /** Highest phase that has been built and tested. Pages of later phases show an honest "coming in Phase N" state. */
-export const CURRENT_PHASE = 2;
+export const CURRENT_PHASE = 3;
 
 export const MODULES: NavItem[] = [
   { key: "m01", num: "01", href: "/", label: "nav.m01", icon: "LayoutDashboard", resource: "dashboard", phase: 3 },
