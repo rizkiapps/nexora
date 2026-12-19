@@ -23,11 +23,18 @@ export type Totals = {
   /** Store-days with traffic entered vs store-days open in the range. */
   trafficDays: number;
   storeDays: number;
+  /**
+   * Part of `net` that comes from manual sales history entered without an invoice
+   * (or unit) count. Excluded from ATV / AUR so those ratios stay totals-based.
+   */
+  netWithoutInvoices: number;
+  netWithoutUnits: number;
 };
 
 export const EMPTY_TOTALS: Totals = {
   net: 0, gross: 0, discount: 0, invoices: 0, units: 0, traffic: 0,
   invoicesOnTrafficDays: 0, netOnTrafficDays: 0, grossOnTrafficDays: 0, trafficDays: 0, storeDays: 0,
+  netWithoutInvoices: 0, netWithoutUnits: 0,
 };
 
 export type KpiConventions = {
@@ -69,8 +76,8 @@ export function computeKpis(x: Totals, c: KpiConventions): Kpis {
     trafficCoverage: pct(x.trafficDays, x.storeDays),
     scr: hasTraffic ? pct(x.invoicesOnTrafficDays, x.traffic) : null,
     upt: ratio(x.units, x.invoices),
-    atv: ratio(x.net, x.invoices),
-    aur: ratio(c.aur === "GROSS_SALES_PER_UNIT" ? x.gross : x.net, x.units),
+    atv: ratio(x.net - x.netWithoutInvoices, x.invoices),
+    aur: ratio(c.aur === "GROSS_SALES_PER_UNIT" ? x.gross : x.net - x.netWithoutUnits, x.units),
     ept: hasTraffic ? ratio(c.ept === "GROSS_SALES_PER_TRAFFIC" ? x.grossOnTrafficDays : x.netOnTrafficDays, x.traffic) : null,
   };
 }

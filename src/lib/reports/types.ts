@@ -6,7 +6,7 @@
 import type { Resource } from "@/lib/permissions";
 import type { Insight } from "./insights";
 
-export const REPORT_KINDS = ["executive", "stores", "sales", "categories", "products", "staff", "customers", "inventory", "attendance"] as const;
+export const REPORT_KINDS = ["executive", "stores", "sales", "categories", "products", "staff", "customers", "inventory", "attendance", "people", "discipline"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** Each report also needs view permission on the module its data comes from. */
@@ -20,6 +20,8 @@ export const REPORT_RESOURCE: Record<ReportKind, Resource> = {
   customers: "customer",
   inventory: "inventory",
   attendance: "discipline",
+  people: "people_development",
+  discipline: "discipline",
 };
 
 /** A report opens with reports:view (download: reports:export) plus view on its source module. */

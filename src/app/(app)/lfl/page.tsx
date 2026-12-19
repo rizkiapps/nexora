@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { requirePermission } from "@/lib/auth/current";
 import { getT } from "@/lib/i18n/server";
 import { resolveFilter } from "@/lib/kpi/filter";
-import { lflForRange } from "@/lib/kpi/report";
+import { lflForRange, trend } from "@/lib/kpi/report";
+import { TrendChart } from "@/components/analytics/TrendChart";
 import { byCategory, totalsByStore } from "@/lib/kpi/engine";
 import { growth } from "@/lib/kpi/formulas";
 import { shiftYears } from "@/lib/kpi/periods";
@@ -19,7 +20,7 @@ export default async function LflPage({ searchParams }: PageProps<"/lfl">) {
   const f = await resolveFilter(await searchParams, "month");
   const cur = f.period.current;
   const ly = { from: shiftYears(cur.from, -1), to: shiftYears(cur.to, -1) };
-  const lfl = await lflForRange(f, cur);
+  const [lfl, series] = await Promise.all([lflForRange(f, cur), trend(f, locale)]);
   const comparableIds = lfl.stores.filter((s) => s.eligible).map((s) => s.storeId);
   const [catCur, catLy] = await Promise.all([byCategory(comparableIds, cur), byCategory(comparableIds, ly)]);
   // Total sales (all stores, not like-for-like) for contrast.
@@ -48,7 +49,35 @@ export default async function LflPage({ searchParams }: PageProps<"/lfl">) {
       />
       <FilterBar f={f} types={["month", "quarter", "semester", "year", "custom"]} />
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      {/* 1. Sales this year vs last year (all selected stores, including manual history). */}
+      <h2 className="mb-3 text-[13px] font-bold uppercase tracking-[0.08em] text-muted">{t("lfl.salesSection")}</h2>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <div className="glass rounded-2xl p-5">
+          <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{t("lfl.salesCurrent")}</div>
+          <div className="mt-1 text-[24px] font-bold tabular-nums">{fmtRpCompact(locale, totCur)}</div>
+          <div className="text-[12px] text-muted">{fmtRange(locale, cur.from, cur.to)}</div>
+        </div>
+        <div className="glass rounded-2xl p-5">
+          <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{t("lfl.salesLastYear")}</div>
+          <div className="mt-1 text-[24px] font-bold tabular-nums">{totLy > 0 ? fmtRpCompact(locale, totLy) : <span className="text-faint">{t("lfl.noLy")}</span>}</div>
+          <div className="text-[12px] text-muted">{fmtRange(locale, ly.from, ly.to)}</div>
+        </div>
+        <div className="glass rounded-2xl p-5">
+          <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{t("lfl.totalGrowth")}</div>
+          <div className="mt-1 text-[24px] font-bold tabular-nums">
+            {growth(totCur, totLy) === null ? <span className="text-faint">{na}</span> : `${growth(totCur, totLy)! > 0 ? "+" : ""}${fmtPct(locale, growth(totCur, totLy))}`}
+          </div>
+          <div className="text-[12px] text-muted">{t("lfl.totalHint")}</div>
+        </div>
+      </div>
+      <Card title={t("kpi.trend")} className="mb-3">
+        <TrendChart data={series} height={260} />
+      </Card>
+      {totLy === 0 && <p className="mb-6 text-[12px] text-muted">{t("lfl.enterLy")}</p>}
+
+      {/* 2. Comparable stores (like-for-like). */}
+      <h2 className="mb-3 mt-6 text-[13px] font-bold uppercase tracking-[0.08em] text-muted">{t("lfl.storesSection")}</h2>
+      <div className="mb-5 grid gap-3 sm:grid-cols-2">
         <div className="glass rounded-2xl p-5">
           <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{t("kpi.lflGrowth")}</div>
           <div className="mt-1 text-[32px] font-bold tabular-nums">
@@ -62,11 +91,6 @@ export default async function LflPage({ searchParams }: PageProps<"/lfl">) {
           <div className="text-[12px] text-muted">
             {t("kpi.lastYear")}: {fmtRpCompact(locale, lfl.ly)}
           </div>
-        </div>
-        <div className="glass rounded-2xl p-5">
-          <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{t("lfl.totalGrowth")}</div>
-          <div className="mt-1 text-[22px] font-semibold tabular-nums">{fmtPct(locale, growth(totCur, totLy)) ?? <span className="text-faint">N/A</span>}</div>
-          <div className="text-[12px] text-muted">{t("lfl.totalHint")}</div>
         </div>
       </div>
 

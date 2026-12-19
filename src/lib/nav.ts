@@ -27,16 +27,18 @@ export const MODULES: NavItem[] = [
   { key: "m10", num: "10", href: "/operations", label: "nav.m10", icon: "ClipboardCheck", resource: "operations", phase: 4 },
   { key: "m11", num: "11", href: "/inventory", label: "nav.m11", icon: "Boxes", resource: "inventory", phase: 4 },
   { key: "m12", num: "12", href: "/reports", label: "nav.m12", icon: "FileBarChart", resource: "reports", phase: 5 },
+  { key: "m13", num: "13", href: "/customers", label: "nav.m13", icon: "UserSearch", resource: "customer", phase: 6 },
+  { key: "m14", num: "14", href: "/visual-merchandising", label: "nav.m14", icon: "LayoutTemplate", resource: "visual_merchandising", phase: 6 },
 ];
 
 export const ADMIN: NavItem[] = [
-  { key: "customers", href: "/customers", label: "nav.customer", icon: "Globe2", resource: "customer", phase: 3 },
   { key: "stores", href: "/stores", label: "nav.stores", icon: "Store", resource: "store", phase: 1 },
   { key: "staff", href: "/staff", label: "nav.staff", icon: "Users", resource: "staff", phase: 1 },
   { key: "users", href: "/users", label: "nav.users", icon: "ShieldCheck", resource: "user", phase: 1 },
   { key: "notifications", href: "/notifications", label: "nav.notifications", icon: "Bell", resource: "notification", phase: 3 },
   { key: "settings", href: "/settings", label: "nav.settings", icon: "Settings", resource: "settings", phase: 1 },
   { key: "audit", href: "/audit", label: "nav.audit", icon: "History", resource: "audit", phase: 1 },
+  { key: "about", href: "/about-samsonite", label: "nav.aboutSamsonite", icon: "BookOpen", resource: "knowledge", phase: 6 },
 ];
 
 export const ALL_NAV = [...MODULES, ...ADMIN];

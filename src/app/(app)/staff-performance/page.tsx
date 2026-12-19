@@ -5,7 +5,10 @@ import { getT } from "@/lib/i18n/server";
 import { resolveFilter } from "@/lib/kpi/filter";
 import { byStaff, salesTargets } from "@/lib/kpi/engine";
 import { achievement, growth, pct, ratio } from "@/lib/kpi/formulas";
-import { fmtNum, fmtPct, fmtRange, fmtRpCompact } from "@/lib/kpi/format";
+import { fmtNum, fmtPct, fmtRange, fmtRp, fmtRpCompact } from "@/lib/kpi/format";
+import { staffActions } from "@/lib/staff-actions";
+import { daysBetween } from "@/lib/kpi/periods";
+import { Lightbulb } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { FilterBar } from "@/components/analytics/FilterBar";
 import { Card, Delta } from "@/components/analytics/Kpi";
@@ -26,6 +29,22 @@ export default async function StaffPerformancePage({ searchParams }: PageProps<"
   const prevMap = new Map(prev.map((x) => [x.staffId, x.net]));
   const rows = [...cur].sort((a, b) => b.net - a.net);
   const na = t("common.na");
+  const remainingDays = p.full.to > p.current.to ? daysBetween({ from: p.current.to, to: p.full.to }) - 1 : 0;
+  const actions = staffActions(
+    rows.map((x) => ({ staffId: x.staffId, net: x.net, invoices: x.invoices, units: x.units, target: tg.byKey.get(x.staffId) ?? null })),
+    { paceWarnPct: Number(f.settings["notify.paceWarnPct"]), remainingDays },
+  );
+  // Format the numbers each action refers to.
+  const fmtVars = (v: Record<string, number>) => ({
+    ach: fmtPct(locale, v.ach) ?? "",
+    perDay: fmtRp(locale, v.perDay) ?? "",
+    upt: fmtNum(locale, v.upt, 2) ?? "",
+    atv: fmtRpCompact(locale, v.atv) ?? "",
+    teamUpt: fmtNum(locale, v.teamUpt, 2) ?? "",
+    teamAtv: fmtRpCompact(locale, v.teamAtv) ?? "",
+    teamInvoices: fmtNum(locale, v.teamInvoices, 1) ?? "",
+    n: fmtNum(locale, v.n) ?? "",
+  });
 
   return (
     <>
@@ -86,6 +105,30 @@ export default async function StaffPerformancePage({ searchParams }: PageProps<"
         )}
         <p className="mt-3 text-[11.5px] text-faint">{t("staffp.note")}</p>
       </Card>
+
+      {rows.length > 0 && (
+        <Card title={t("staffa.title")} className="mt-5">
+          <ol className="space-y-3">
+            {rows.map((x, i) => (
+              <li key={x.staffId} className="flex gap-3 rounded-xl border border-line p-3">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-panel-2 text-[12px] font-bold">{i + 1}</span>
+                <div className="min-w-0">
+                  <div className="font-semibold">{x.name}</div>
+                  <ul className="mt-1 space-y-1 text-[13px]">
+                    {(actions.get(x.staffId) ?? []).map((a, k) => (
+                      <li key={k} className="flex gap-1.5">
+                        <Lightbulb size={14} className="mt-0.5 shrink-0 text-gold" aria-hidden />
+                        <span>{t(a.key as never, fmtVars(a.vars))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 text-[11.5px] text-faint">{t("staffa.note")}</p>
+        </Card>
+      )}
     </>
   );
 }

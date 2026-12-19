@@ -24,8 +24,9 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   experimental: {
     serverActions: {
-      // Custom wallpapers are sent as resized data URLs (≤ 1.2 MB decoded).
-      bodySizeLimit: "2mb",
+      // Attachments up to 4 MB (photos are compressed on the device first); Vercel's
+      // own request limit is 4.5 MB.
+      bodySizeLimit: "4.4mb",
     },
   },
   turbopack: {

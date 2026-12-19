@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { AlertTriangle, CheckCircle2, Info, OctagonAlert } from "lucide-react";
-import { requirePermission } from "@/lib/auth/current";
+import { can, requirePermission } from "@/lib/auth/current";
 import { getT } from "@/lib/i18n/server";
 import { resolveFilter } from "@/lib/kpi/filter";
 import { salesTargets, totalsByStore } from "@/lib/kpi/engine";
@@ -21,7 +21,7 @@ const TONE: Record<Severity, string> = { critical: "text-neg bg-neg-soft", warni
 
 /** Month-to-date alerts per store, computed live from saved data with the configured thresholds. */
 export default async function NotificationsPage() {
-  await requirePermission("notification", "view");
+  const user = await requirePermission("notification", "view");
   const { t, locale } = await getT();
   const f = await resolveFilter({ period: "month" }, "month");
   const r = f.period.current; // month to date
@@ -59,7 +59,7 @@ export default async function NotificationsPage() {
       };
     });
 
-  const COUNT_KINDS = ["trafficMissing", "checklistOverdue", "approvalPending", "attendanceIssues", "lowStock"];
+  const COUNT_KINDS = ["trafficMissing", "checklistOverdue", "approvalPending", "attendanceIssues", "lowStock", "vmNew", "vmOverdue", "vmRevision", "vmReview"];
   const valueText = (kind: string, v: number) => (COUNT_KINDS.includes(kind) ? fmtNum(locale, v) : fmtPct(locale, v));
   const href = (kind: string, storeId: string) =>
     kind === "trafficMissing" ? `/sales/traffic?store=${storeId}` : kind === "lowConversion" ? `/kpi?store=${storeId}` : `/?store=${storeId}`;
@@ -97,6 +97,25 @@ export default async function NotificationsPage() {
       const low = policies.filter((p) => oh.has(p.productId) && oh.get(p.productId)!.onHand < p.minStock).length;
       if (low) ops.push({ kind: "lowStock", severity: low > 3 ? "critical" : "warning", storeId: st.id, storeName: st.name, value: low, href: `/inventory?store=${st.id}` });
     }
+  }
+  // Visual Merchandising: guidelines a store has not answered, revisions asked, reviews waiting.
+  const guides = await db.vmGuide.findMany({ where: { isActive: true }, select: { id: true, dueDate: true, submissions: { where: { storeId: { in: f.storeIds } }, orderBy: { createdAt: "desc" }, select: { storeId: true, status: true } } } });
+  const canReviewVm = can(user, "visual_merchandising", "approve");
+  for (const st of active) {
+    let fresh = 0, late = 0, revision = 0, review = 0;
+    for (const g of guides) {
+      const s = g.submissions.find((x) => x.storeId === st.id);
+      if (!s) {
+        if (g.dueDate && g.dueDate < today) late++;
+        else fresh++;
+      } else if (s.status === "REVISION") revision++;
+      else if (s.status === "SUBMITTED") review++;
+    }
+    const vmHref = "/visual-merchandising";
+    if (late) ops.push({ kind: "vmOverdue", severity: "warning", storeId: st.id, storeName: st.name, value: late, href: vmHref });
+    if (fresh) ops.push({ kind: "vmNew", severity: "info", storeId: st.id, storeName: st.name, value: fresh, href: vmHref });
+    if (revision) ops.push({ kind: "vmRevision", severity: "warning", storeId: st.id, storeName: st.name, value: revision, href: vmHref });
+    if (review && canReviewVm) ops.push({ kind: "vmReview", severity: "info", storeId: st.id, storeName: st.name, value: review, href: vmHref });
   }
   const order: Record<Severity, number> = { critical: 0, warning: 1, info: 2, good: 3 };
   const alerts = [

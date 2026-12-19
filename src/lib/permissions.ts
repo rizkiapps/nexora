@@ -27,6 +27,8 @@ export const RESOURCES = [
   "audit",
   "target",
   "traffic",
+  "visual_merchandising", // display guidelines (approve = publish/review) and store photos (create)
+  "knowledge", // About Samsonite / brand knowledge
 ] as const;
 export type Resource = (typeof RESOURCES)[number];
 
@@ -78,6 +80,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...some("category", "create", "edit"),
     ...some("notification", "view"),
     ...some("audit", "view"),
+    ...some("visual_merchandising", "view", "create", "edit", "approve", "export"),
+    ...some("knowledge", "view", "export"),
   ],
   STORE_MANAGER: [
     ...ANALYTICS.flatMap((r) => some(r, "view", "export")),
@@ -90,6 +94,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...some("staff", "view", "create", "edit"),
     ...some("product", "create", "edit"),
     ...some("notification", "view"),
+    ...some("visual_merchandising", "view", "create", "edit", "export"),
+    ...some("knowledge", "view", "export"),
   ],
   SUPERVISOR: [
     ...ANALYTICS.flatMap((r) => some(r, "view")),
@@ -102,6 +108,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...some("store", "view", "create"),
     ...some("staff", "view", "create", "edit"),
     ...some("notification", "view"),
+    ...some("visual_merchandising", "view", "create"),
+    ...some("knowledge", "view", "export"),
   ],
   STAFF: [
     ...some("dashboard", "view"),
@@ -112,5 +120,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleCode, PermissionCode[]> = {
     ...some("store", "view", "create"),
     ...some("staff", "view"),
     ...some("notification", "view"),
+    ...some("visual_merchandising", "view", "create"),
+    ...some("knowledge", "view", "export"),
   ],
 };

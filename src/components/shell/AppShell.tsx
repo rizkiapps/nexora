@@ -23,7 +23,8 @@ export async function AppShell({ children }: { children: React.ReactNode }) {
       }));
 
   const groups: SidebarGroup[] = [
-    { title: t("nav.groupModules"), items: toItems(MODULES) },
+    // No heading above the modules (Executive Dashboard starts the menu).
+    { title: "", items: toItems(MODULES) },
     { title: t("nav.groupAdmin"), items: toItems(ADMIN) },
   ].filter((g) => g.items.length > 0);
 

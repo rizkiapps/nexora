@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { saveAttachment } from "@/lib/attachments";
 import * as z from "zod";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
@@ -198,6 +199,66 @@ export async function createCareerEvent(staffId: string, _: ActionResult | undef
     });
     done(staffId);
     revalidatePath(`/staff/${staffId}`);
+    return { ok: true };
+  });
+}
+
+// ───────── Documentation photos ─────────
+
+/**
+ * Add a documentation photo/PDF to a staff member's development record, optionally
+ * linked to one training or coaching session ("training:<id>", "coaching:<id>").
+ */
+export async function addPeoplePhoto(staffId: string, fd: FormData): Promise<ActionResult> {
+  return runAction(async () => {
+    const u = await assertPermission("people_development", "create");
+    await assertStaffAccess(staffId);
+    const file = fd.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new UserError("common.required");
+    const link = String(fd.get("link") ?? "");
+    let entity = "people";
+    let entityId = staffId;
+    const [kind, id] = link.split(":");
+    if (kind === "training" && id) {
+      if (!(await db.trainingRecord.count({ where: { id, staffId } }))) throw new UserError("common.forbidden");
+      entity = "training";
+      entityId = id;
+    } else if (kind === "coaching" && id) {
+      if (!(await db.coachingRecord.count({ where: { id, staffId } }))) throw new UserError("common.forbidden");
+      entity = "coaching";
+      entityId = id;
+    }
+    const ip = await requestIp();
+    const att = await db.$transaction(async (tx) => {
+      const att = await saveAttachment(tx, { entity, entityId, file, userId: u.id });
+      await audit(tx, { userId: u.id, action: "CREATE", entity: "attachment", entityId: att.id, after: { entity, entityId, staffId, filename: att.filename, size: att.size }, ip });
+      return att;
+    });
+    revalidatePath(`/people/${staffId}`);
+    return { ok: true, id: att.id };
+  });
+}
+
+/** Remove a documentation file (people_development:edit). The audit row keeps who and what. */
+export async function deletePeoplePhoto(staffId: string, attachmentId: string): Promise<ActionResult> {
+  return runAction(async () => {
+    const u = await assertPermission("people_development", "edit");
+    await assertStaffAccess(staffId);
+    const att = await db.attachment.findUnique({ where: { id: attachmentId }, select: { id: true, entity: true, entityId: true, filename: true, size: true } });
+    if (!att || !["people", "training", "coaching"].includes(att.entity)) throw new UserError("common.forbidden");
+    const owner =
+      att.entity === "people"
+        ? att.entityId
+        : att.entity === "training"
+          ? (await db.trainingRecord.findUnique({ where: { id: att.entityId }, select: { staffId: true } }))?.staffId
+          : (await db.coachingRecord.findUnique({ where: { id: att.entityId }, select: { staffId: true } }))?.staffId;
+    if (owner !== staffId) throw new UserError("common.forbidden");
+    const ip = await requestIp();
+    await db.$transaction(async (tx) => {
+      await tx.attachment.delete({ where: { id: attachmentId } });
+      await audit(tx, { userId: u.id, action: "DELETE", entity: "attachment", entityId: attachmentId, before: att, ip });
+    });
+    revalidatePath(`/people/${staffId}`);
     return { ok: true };
   });
 }

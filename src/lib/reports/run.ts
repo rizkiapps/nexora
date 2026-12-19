@@ -13,7 +13,7 @@ export const allowedKinds = (u: CurrentUser) => REPORT_KINDS.filter((k) => canUs
 
 export async function prepareReport(kind: ReportKind, sp: SP, u: CurrentUser, t: T, locale: Locale) {
   const f = await resolveFilter(sp, "month");
-  const report = await buildReport(kind, { f, t, locale, userName: u.name });
+  const report = await buildReport(kind, { f, t, locale, userName: u.name, sp });
   const insights = report.insights.map((i) => ({ severity: i.severity, severityLabel: t(`notif.sev.${i.severity}` as never), text: describeInsight(i, t, locale) }));
   return { f, report, insights };
 }

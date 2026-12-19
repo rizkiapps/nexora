@@ -159,6 +159,19 @@ All figures come from `src/lib/kpi/` and are computed in PostgreSQL from saved r
 1. `node scripts/product-import.mjs preview master.xlsx review.xlsx` writes a review file with a **proposed** category per article (from brand, line and description keywords; anything unmatched follows the majority of its line). Check or change the *Kategori* column.
 2. `node scripts/product-import.mjs import review.xlsx <env-file|-> [--apply]` upserts by SKU (dry run without `--apply`): name = Description, price = RRP, description = brand · line · EAN · material. Re-running updates, never duplicates. One audit row is written per import.
 
+### Batch 2 (December 2026): brands, last-year data, diagnosis, new modules
+- **Brands** (Samsonite Original, Samsonite Black Label, Samsonite Red, American Tourister) are a dimension next to the product-type category: managed in Category Management → Brands, set per product, analysed as *Brand contribution*. The migration filled the brand of imported articles from their description.
+- **Last year's data** (`sales_history`, Category Management → *Last year's data*): net sales per store × month × category, optional invoices/units, by grid or Excel round trip (`/api/history/template`). For a store-month with history, those figures **replace** that store's transactions of the month everywhere (never double counted); partial months are prorated by day; daily/weekly charts spread a month evenly (`src/lib/kpi/history.ts`). Feeds dashboard, KPI, LFL, categories, notifications and reports. Uses the target permissions.
+- **LFL page**: sales this year vs last year on top, comparable stores below; **category LFL** in Category Management analytics.
+- **KPI diagnosis** (`src/lib/kpi/diagnosis.ts`): for net sales, SCR, UPT, ATV, AUR and traffic below target (or last year when no target), the rupiah impact from the KPI identities and the actions to take.
+- **Staff next action** (`src/lib/staff-actions.ts`) under the staff ranking.
+- **People Development**: documentation photos/PDFs per staff (general or linked to a training/coaching), compressed on the device; People and Discipline reports (Excel/PDF) with download buttons on the module pages.
+- **About Samsonite** (Administration): the brand-knowledge Word document rendered in the app, downloadable as Word (`public/docs`) and PDF (`/api/about/pdf`). Broken dash characters in the source file were restored.
+- **Customer Intelligence & Analytics** (module 13): data-capture quality, identified customers (new / returning / repeat), spending profile per customer type, top customers (phones masked), rule-based insights.
+- **Visual Merchandising** (module 14): head office publishes guidelines (photos + PDFs, due date), stores send display photos, head office approves or asks for a revision with a note; Notification Center shows pending, overdue, revision and review items.
+- New permissions `visual_merchandising`, `knowledge`. The seed grants permissions that are new in a release to existing roles, without touching older ones. Attachments may be up to 4 MB.
+- Phones: store and date filter on one row (calendar button); the "MODUL" heading was removed from the menu.
+
 ### Data integrity rules (enforced in the database)
 - `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.
 - Stores, staff, categories and products are **deactivated, never deleted**; foreign keys have no cascade, so a store or category with history cannot be removed.

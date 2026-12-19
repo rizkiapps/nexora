@@ -3,6 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { EMPTY_TOTALS, addTotals, type Totals } from "./formulas";
 import { daysBetween, monthsInRange, type Range } from "./periods";
+import { aggregateHistory, dailyHistory, type HistoryRow } from "./history";
 
 /**
  * Aggregation engine. Everything is computed in PostgreSQL from saved records:
@@ -15,6 +16,24 @@ import { daysBetween, monthsInRange, type Range } from "./periods";
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
 const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+/**
+ * Excludes transactions of store-months that have manual sales history (those
+ * months are represented by the history rows instead). `alias` is the transactions
+ * table alias including the dot, e.g. "t.".
+ */
+const noHistory = (alias: string) =>
+  Prisma.sql`AND NOT EXISTS (SELECT 1 FROM sales_history h WHERE h.store_id = ${Prisma.raw(alias)}store_id AND h.month = date_trunc('month', ${Prisma.raw(alias)}date)::date)`;
+
+/** Manual history rows touching the range for the stores (see history.ts). */
+export async function historyRows(storeIds: string[], r: Range): Promise<HistoryRow[]> {
+  if (storeIds.length === 0) return [];
+  const rows = await db.$queryRaw<{ store_id: string; category_id: string; month: Date; net: unknown; invoices: number | null; units: number | null }[]>(Prisma.sql`
+    SELECT store_id, category_id, month, net_sales AS net, invoices, units
+    FROM sales_history
+    WHERE store_id IN (${Prisma.join(storeIds)}) AND month <= ${d(r.to)} AND month >= date_trunc('month', ${d(r.from)}::date)::date`);
+  return rows.map((x) => ({ storeId: x.store_id, categoryId: x.category_id, month: x.month.toISOString().slice(0, 10), net: n(x.net), invoices: x.invoices, units: x.units }));
+}
 
 /** Optional "AND salesperson_id = …" fragment. */
 const sp = (id?: string, alias = "") => (id ? Prisma.sql`AND ${Prisma.raw(alias)}salesperson_id = ${id}` : Prisma.empty);
@@ -30,7 +49,7 @@ export async function totalsByStore(storeIds: string[], r: Range): Promise<Map<s
       SELECT store_id, date, count(*) AS inv, sum(units) AS units, sum(net_total) AS net,
              sum(gross_total) AS gross, sum(discount_total) AS disc
       FROM transactions
-      WHERE status = 'COMPLETED' AND store_id IN (${Prisma.join(storeIds)}) AND date BETWEEN ${d(r.from)} AND ${d(r.to)}
+      WHERE status = 'COMPLETED' AND store_id IN (${Prisma.join(storeIds)}) AND date BETWEEN ${d(r.from)} AND ${d(r.to)} ${noHistory("transactions.")}
       GROUP BY store_id, date
     ), tr AS (
       SELECT store_id, date, count FROM daily_traffic
@@ -67,6 +86,19 @@ export async function totalsByStore(storeIds: string[], r: Range): Promise<Map<s
       trafficDays: n(x.traffic_days),
     });
   }
+  // Manual history for store-months without NEXORA transactions (prorated to the range).
+  for (const [storeId, h] of aggregateHistory(await historyRows(storeIds, r), r, (x) => x.storeId)) {
+    const cur = out.get(storeId) ?? { ...EMPTY_TOTALS };
+    out.set(storeId, {
+      ...cur,
+      net: cur.net + h.net,
+      gross: cur.gross + h.net,
+      invoices: cur.invoices + Math.round(h.invoices),
+      units: cur.units + Math.round(h.units),
+      netWithoutInvoices: cur.netWithoutInvoices + h.netWithoutInvoices,
+      netWithoutUnits: cur.netWithoutUnits + h.netWithoutUnits,
+    });
+  }
   return out;
 }
 
@@ -96,12 +128,33 @@ export async function salesSeries(storeIds: string[], r: Range, grain: "day" | "
       : grain === "month"
         ? Prisma.sql`date_trunc('month', date)::date`
         : Prisma.sql`(date_trunc('week', date - ${shift}::int) + ${shift} * interval '1 day')::date`;
+  // A salesperson's own series uses invoices only (history has no salesperson).
   const rows = await db.$queryRaw<{ bucket: Date; net: unknown; invoices: unknown; units: unknown }[]>(Prisma.sql`
     SELECT ${bucket} AS bucket, sum(net_total) AS net, count(*) AS invoices, sum(units) AS units
     FROM transactions
-    WHERE status = 'COMPLETED' AND store_id IN (${Prisma.join(storeIds)}) AND date BETWEEN ${d(r.from)} AND ${d(r.to)} ${sp(salespersonId)}
+    WHERE status = 'COMPLETED' AND store_id IN (${Prisma.join(storeIds)}) AND date BETWEEN ${d(r.from)} AND ${d(r.to)} ${sp(salespersonId)} ${salespersonId ? Prisma.empty : noHistory("transactions.")}
     GROUP BY 1 ORDER BY 1`);
-  return rows.map((x) => ({ bucket: x.bucket.toISOString().slice(0, 10), net: n(x.net), invoices: n(x.invoices), units: n(x.units) }));
+  const out = new Map(rows.map((x) => [x.bucket.toISOString().slice(0, 10), { net: n(x.net), invoices: n(x.invoices), units: n(x.units) }]));
+  if (!salespersonId) {
+    const daily = dailyHistory(await historyRows(storeIds, r), r);
+    if (daily.size) {
+      const keyOf = (day: string) => {
+        if (grain === "day") return day;
+        if (grain === "month") return `${day.slice(0, 7)}-01`;
+        const dow = new Date(`${day}T00:00:00Z`).getUTCDay();
+        const back = (dow - weekStart + 7) % 7;
+        return new Date(Date.parse(`${day}T00:00:00Z`) - back * 864e5).toISOString().slice(0, 10);
+      };
+      for (const [day, v] of daily) {
+        const k = keyOf(day);
+        const cur = out.get(k) ?? { net: 0, invoices: 0, units: 0 };
+        out.set(k, { net: cur.net + v.net, invoices: cur.invoices + v.invoices, units: cur.units + v.units });
+      }
+    }
+  }
+  return [...out]
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([bucket, v]) => ({ bucket, net: v.net, invoices: Math.round(v.invoices), units: Math.round(v.units) }));
 }
 
 export type CategoryRow = { categoryId: string; name: string; net: number; units: number; invoices: number };
@@ -113,9 +166,36 @@ export async function byCategory(storeIds: string[], r: Range, salespersonId?: s
     FROM transaction_items i
     JOIN transactions t ON t.id = i.transaction_id
     JOIN categories c ON c.id = i.category_id
-    WHERE t.status = 'COMPLETED' AND t.store_id IN (${Prisma.join(storeIds)}) AND t.date BETWEEN ${d(r.from)} AND ${d(r.to)} ${sp(salespersonId, "t.")}
+    WHERE t.status = 'COMPLETED' AND t.store_id IN (${Prisma.join(storeIds)}) AND t.date BETWEEN ${d(r.from)} AND ${d(r.to)} ${sp(salespersonId, "t.")} ${salespersonId ? Prisma.empty : noHistory("t.")}
     GROUP BY 1, 2`);
-  return rows.map((x) => ({ categoryId: x.category_id, name: x.name, net: n(x.net), units: n(x.units), invoices: n(x.invoices) }));
+  const out = new Map(rows.map((x) => [x.category_id, { categoryId: x.category_id, name: x.name, net: n(x.net), units: n(x.units), invoices: n(x.invoices) }]));
+  if (!salespersonId) {
+    const hist = aggregateHistory(await historyRows(storeIds, r), r, (x) => x.categoryId);
+    if (hist.size) {
+      const names = new Map((await db.category.findMany({ where: { id: { in: [...hist.keys()] } }, select: { id: true, name: true } })).map((c) => [c.id, c.name]));
+      for (const [id, h] of hist) {
+        const cur = out.get(id) ?? { categoryId: id, name: names.get(id) ?? id, net: 0, units: 0, invoices: 0 };
+        out.set(id, { ...cur, net: cur.net + h.net, units: cur.units + Math.round(h.units), invoices: cur.invoices + Math.round(h.invoices) });
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+export type BrandRow = { brandId: string | null; name: string | null; net: number; units: number; invoices: number };
+
+/** Sales per brand (current product brand; manual history has no brand, so it is not included). */
+export async function byBrand(storeIds: string[], r: Range): Promise<BrandRow[]> {
+  if (storeIds.length === 0) return [];
+  const rows = await db.$queryRaw<{ brand_id: string | null; name: string | null; net: unknown; units: unknown; invoices: unknown }[]>(Prisma.sql`
+    SELECT b.id AS brand_id, b.name, sum(i.net) AS net, sum(i.quantity) AS units, count(DISTINCT t.id) AS invoices
+    FROM transaction_items i
+    JOIN transactions t ON t.id = i.transaction_id
+    JOIN products p ON p.id = i.product_id
+    LEFT JOIN brands b ON b.id = p.brand_id
+    WHERE t.status = 'COMPLETED' AND t.store_id IN (${Prisma.join(storeIds)}) AND t.date BETWEEN ${d(r.from)} AND ${d(r.to)}
+    GROUP BY 1, 2`);
+  return rows.map((x) => ({ brandId: x.brand_id, name: x.name, net: n(x.net), units: n(x.units), invoices: n(x.invoices) }));
 }
 
 export type ProductRow = { productId: string; sku: string; name: string; category: string; net: number; units: number; invoices: number };
@@ -199,9 +279,20 @@ export async function categoryByMonth(storeIds: string[], r: Range) {
   const rows = await db.$queryRaw<{ category_id: string; month: Date; net: unknown; units: unknown }[]>(Prisma.sql`
     SELECT i.category_id, date_trunc('month', t.date)::date AS month, sum(i.net) AS net, sum(i.quantity) AS units
     FROM transaction_items i JOIN transactions t ON t.id = i.transaction_id
-    WHERE t.status = 'COMPLETED' AND t.store_id IN (${Prisma.join(storeIds)}) AND t.date BETWEEN ${d(r.from)} AND ${d(r.to)}
+    WHERE t.status = 'COMPLETED' AND t.store_id IN (${Prisma.join(storeIds)}) AND t.date BETWEEN ${d(r.from)} AND ${d(r.to)} ${noHistory("t.")}
     GROUP BY 1, 2`);
-  return rows.map((x) => ({ categoryId: x.category_id, month: x.month.toISOString().slice(0, 7), net: n(x.net), units: n(x.units) }));
+  const out = rows.map((x) => ({ categoryId: x.category_id, month: x.month.toISOString().slice(0, 7), net: n(x.net), units: n(x.units) }));
+  const hist = await historyRows(storeIds, r);
+  const byKey = aggregateHistory(hist, r, (x) => `${x.categoryId}|${x.month.slice(0, 7)}`);
+  for (const [k, h] of byKey) {
+    const [categoryId, month] = k.split("|");
+    const cur = out.find((o) => o.categoryId === categoryId && o.month === month);
+    if (cur) {
+      cur.net += h.net;
+      cur.units += Math.round(h.units);
+    } else out.push({ categoryId, month, net: h.net, units: Math.round(h.units) });
+  }
+  return out;
 }
 
 /** Customer country mix per month (invoice counts and net). */
@@ -213,4 +304,19 @@ export async function countryByMonth(storeIds: string[], r: Range) {
     WHERE status = 'COMPLETED' AND store_id IN (${Prisma.join(storeIds)}) AND date BETWEEN ${d(r.from)} AND ${d(r.to)}
     GROUP BY 1, 2`);
   return rows.map((x) => ({ month: x.month.toISOString().slice(0, 7), country: x.country, net: n(x.net), invoices: n(x.invoices) }));
+}
+
+/**
+ * Store-level ratio targets (UPT, ATV, SCR) for the months of a range: the plain
+ * mean of the targets set for the selected stores (null when none is set).
+ */
+export async function ratioTargets(storeIds: string[], r: Range): Promise<{ upt: number | null; atv: number | null; scr: number | null }> {
+  if (storeIds.length === 0) return { upt: null, atv: null, scr: null };
+  const months = monthsInRange(r).map((m) => d(m.month));
+  const rows = await db.salesTarget.findMany({ where: { storeId: { in: storeIds }, scope: "STORE", metric: { in: ["UPT", "ATV", "SCR"] }, month: { in: months } }, select: { metric: true, value: true } });
+  const mean = (m: string) => {
+    const v = rows.filter((x) => x.metric === m).map((x) => Number(x.value));
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
+  return { upt: mean("UPT"), atv: mean("ATV"), scr: mean("SCR") };
 }

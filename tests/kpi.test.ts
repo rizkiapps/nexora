@@ -129,3 +129,76 @@ describe("chart and report buckets", () => {
     expect(new Date(`${w}T00:00:00Z`).getUTCDay()).toBe(1); // still a Monday
   });
 });
+
+describe("manual sales history", () => {
+  const rows = [
+    { storeId: "a", categoryId: "travel", month: "2025-12-01", net: 3_100_000, invoices: 31, units: 62 },
+    { storeId: "a", categoryId: "ladies", month: "2025-12-01", net: 620_000, invoices: null, units: null },
+    { storeId: "b", categoryId: "travel", month: "2025-11-01", net: 3_000_000, invoices: 30, units: 30 },
+  ];
+  it("prorates a month by the days the range covers", async () => {
+    const { monthFactor } = await import("@/lib/kpi/history");
+    expect(monthFactor("2025-12-01", { from: "2025-12-01", to: "2025-12-18" })).toBeCloseTo(18 / 31);
+    expect(monthFactor("2025-12-01", { from: "2025-01-01", to: "2025-12-31" })).toBe(1);
+    expect(monthFactor("2025-11-01", { from: "2025-12-01", to: "2025-12-18" })).toBe(0);
+    expect(monthFactor("2024-02-01", { from: "2024-02-15", to: "2024-03-10" })).toBeCloseTo(15 / 29);
+  });
+  it("aggregates per store and keeps sales without counts out of ATV/AUR", async () => {
+    const { aggregateHistory } = await import("@/lib/kpi/history");
+    const m = aggregateHistory(rows, { from: "2025-12-01", to: "2025-12-31" }, (x) => x.storeId);
+    expect(m.get("a")).toEqual({ net: 3_720_000, invoices: 31, units: 62, netWithoutInvoices: 620_000, netWithoutUnits: 620_000 });
+    expect(m.has("b")).toBe(false);
+    const k = computeKpis({ ...EMPTY_TOTALS, ...m.get("a")!, gross: 3_720_000 }, conv);
+    expect(k.atv).toBe(100_000); // 3,100,000 / 31 — the 620,000 without invoices is left out
+    expect(k.net).toBe(3_720_000);
+  });
+  it("spreads a month evenly for daily charts", async () => {
+    const { dailyHistory } = await import("@/lib/kpi/history");
+    const d = dailyHistory([rows[0]], { from: "2025-12-30", to: "2026-01-02" });
+    expect([...d.keys()]).toEqual(["2025-12-30", "2025-12-31"]);
+    expect(d.get("2025-12-31")!.net).toBeCloseTo(100_000);
+  });
+});
+
+describe("KPI diagnosis", () => {
+  const k = (x: Partial<Totals>) => computeKpis({ ...EMPTY_TOTALS, storeDays: 30, ...x }, conv);
+  // 100 invoices, 150 units, 150M net → ATV 1.5M, UPT 1.5, AUR 1M; traffic 1000 → SCR 10%
+  const cur = k({ net: 150_000_000, gross: 150_000_000, invoices: 100, units: 150, traffic: 1000, invoicesOnTrafficDays: 100, netOnTrafficDays: 150_000_000, trafficDays: 30 });
+  const ly = k({ net: 160_000_000, gross: 160_000_000, invoices: 100, units: 160, traffic: 1200, invoicesOnTrafficDays: 100, netOnTrafficDays: 160_000_000, trafficDays: 30 });
+  it("quantifies each shortfall with the KPI identities and prefers targets", async () => {
+    const { diagnose } = await import("@/lib/kpi/diagnosis");
+    const d = diagnose({ cur, ly, targets: { net: 200_000_000, scr: 12, upt: 1.8, atv: null }, remainingDays: 10 });
+    const by = Object.fromEntries(d.map((x) => [x.kpi, x]));
+    expect(d[0].kpi).toBe("net");
+    expect(by.net).toMatchObject({ benchmarkKind: "target", impact: 50_000_000, perDayNeeded: 5_000_000 });
+    expect(by.scr.impact).toBeCloseTo(1000 * 0.02 * 1_500_000); // 20 more invoices × ATV
+    expect(by.upt.impact).toBeCloseTo(100 * 0.3 * 1_000_000); // 0.3 units × 100 invoices × AUR
+    expect(by.atv).toMatchObject({ benchmarkKind: "ly", impact: 10_000_000 }); // no ATV target → last year 1.6M
+    expect(by.traffic.impact).toBeCloseTo(200 * 0.1 * 1_500_000);
+    expect(by.net.actions).toEqual(["diag.act.net.1", "diag.act.net.2", "diag.act.net.3"]);
+  });
+  it("is quiet when everything meets its benchmark, and skips KPIs without data", async () => {
+    const { diagnose } = await import("@/lib/kpi/diagnosis");
+    expect(diagnose({ cur, ly: cur, targets: { net: null, scr: null, upt: null, atv: null }, remainingDays: 0 }).map((x) => x.kpi)).toEqual([]);
+    const noTraffic = k({ net: 1, invoices: 1, units: 1 });
+    expect(diagnose({ cur: noTraffic, ly: noTraffic, targets: { net: null, scr: 15, upt: null, atv: null }, remainingDays: 0 }).some((x) => x.kpi === "scr")).toBe(false);
+  });
+});
+
+describe("staff next actions", () => {
+  it("names the figure behind each action", async () => {
+    const { staffActions } = await import("@/lib/staff-actions");
+    const m = staffActions(
+      [
+        { staffId: "a", net: 120, invoices: 10, units: 20, target: 100 },
+        { staffId: "b", net: 40, invoices: 10, units: 10, target: 100 },
+        { staffId: "c", net: 0, invoices: 0, units: 0, target: null },
+      ],
+      { paceWarnPct: 90, remainingDays: 4 },
+    );
+    expect(m.get("a")!.map((x) => x.key)).toEqual(["staffa.achieved"]);
+    expect(m.get("b")!.map((x) => x.key)).toEqual(["staffa.behind", "staffa.upt", "staffa.atv"]);
+    expect(m.get("b")![0].vars.perDay).toBe(15); // (100 − 40) / 4 days
+    expect(m.get("c")!.map((x) => x.key)).toEqual(["staffa.noSales"]);
+  });
+});

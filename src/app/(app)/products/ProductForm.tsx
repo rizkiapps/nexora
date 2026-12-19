@@ -11,12 +11,13 @@ export type ProductValues = {
   sku: string;
   name: string;
   categoryId: string;
+  brandId: string;
   description: string;
   unitPrice: string;
   status: "ACTIVE" | "INACTIVE" | "DISCONTINUED";
 };
 
-export function ProductForm({ product, categories }: { product?: ProductValues; categories: { id: string; name: string }[] }) {
+export function ProductForm({ product, categories, brands }: { product?: ProductValues; categories: { id: string; name: string }[]; brands: { id: string; name: string }[] }) {
   const { t } = useT();
   return (
     <FormDialog
@@ -49,6 +50,18 @@ export function ProductForm({ product, categories }: { product?: ProductValues; 
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label={t("brand.label")} error={e.brandId}>
+            {(p) => (
+              <select {...p} name="brandId" className="input" defaultValue={product?.brandId ?? ""}>
+                <option value="">—</option>
+                {brands.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
                   </option>
                 ))}
               </select>

@@ -4,15 +4,15 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  Bell, Boxes, CalendarClock, ClipboardCheck, FileBarChart, Gauge, GitCompareArrows, Globe2, GraduationCap,
-  History, LayoutDashboard, Menu, Package, Receipt, Settings, Shapes, ShieldCheck, Store, Trophy, Users, X,
+  Bell, BookOpen, Boxes, CalendarClock, ClipboardCheck, FileBarChart, Gauge, GitCompareArrows, Globe2, GraduationCap,
+  History, LayoutDashboard, LayoutTemplate, Menu, Package, Receipt, Settings, Shapes, ShieldCheck, Store, Trophy, UserSearch, Users, X,
   type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/shell/Logo";
 
 const ICONS: Record<string, LucideIcon> = {
-  Bell, Boxes, CalendarClock, ClipboardCheck, FileBarChart, Gauge, GitCompareArrows, Globe2, GraduationCap,
-  History, LayoutDashboard, Package, Receipt, Settings, Shapes, ShieldCheck, Store, Trophy, Users,
+  Bell, BookOpen, Boxes, CalendarClock, ClipboardCheck, FileBarChart, Gauge, GitCompareArrows, Globe2, GraduationCap,
+  History, LayoutDashboard, LayoutTemplate, Package, Receipt, Settings, Shapes, ShieldCheck, Store, Trophy, UserSearch, Users,
 };
 
 export type SidebarItem = { href: string; label: string; icon: string; num?: string; soon?: string };
@@ -28,9 +28,9 @@ export function Sidebar({ groups, menuLabel, tagline }: { groups: SidebarGroup[]
 
   const nav = (
     <nav className="flex-1 overflow-y-auto px-3 pb-4">
-      {groups.map((g) => (
-        <div key={g.title} className="mt-4">
-          <div className="px-3 pb-1.5 text-[10.5px] font-bold tracking-[0.14em] uppercase text-faint">{g.title}</div>
+      {groups.map((g, gi) => (
+        <div key={g.title || gi} className="mt-4">
+          {g.title && <div className="px-3 pb-1.5 text-[10.5px] font-bold tracking-[0.14em] uppercase text-faint">{g.title}</div>}
           <ul className="space-y-0.5">
             {g.items.map((it) => {
               const Icon = ICONS[it.icon] ?? LayoutDashboard;

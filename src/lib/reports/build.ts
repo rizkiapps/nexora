@@ -9,12 +9,13 @@ import type { AnalyticsFilter } from "@/lib/kpi/filter";
 import { stockOnHand, unitsSold } from "@/lib/inventory";
 import { classifyStock, suggestedReorder } from "@/lib/ops-rules";
 import { countryName } from "@/lib/countries";
-import { labelOr, type Locale, type T } from "@/lib/i18n";
+import { fmtDate, labelOr, type Locale, type T } from "@/lib/i18n";
+import { staffWhere } from "@/lib/staff-access";
 import { deriveInsights } from "./insights";
 import type { Column, Report, ReportKind, Row, Section } from "./types";
 
-type Ctx = { f: AnalyticsFilter; t: T; locale: Locale; userName: string };
-type Built = { sections: Section[]; insights?: Report["insights"]; notes?: string[] };
+type Ctx = { f: AnalyticsFilter; t: T; locale: Locale; userName: string; sp?: Record<string, string | string[] | undefined> };
+type Built = { sections: Section[]; insights?: Report["insights"]; notes?: string[]; title?: string };
 
 const share = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : null);
 const dt = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -28,7 +29,7 @@ export async function buildReport(kind: ReportKind, ctx: Ctx): Promise<Report> {
   const scopeStores = f.stores.filter((s) => f.storeIds.includes(s.id));
   return {
     kind,
-    title: t(`rep.k.${kind}` as never),
+    title: built.title ?? t(`rep.k.${kind}` as never),
     scope: f.storeId ? (scopeStores[0]?.name ?? "") : `${t("kpi.allStores")} (${scopeStores.length})`,
     period: fmtRange(locale, p.from, p.to),
     periodFrom: p.from,
@@ -514,6 +515,214 @@ const BUILDERS: Record<ReportKind, (c: Ctx) => Promise<Built>> = {
         },
       ],
       notes: [t("rep.attendanceNote")],
+    };
+  },
+
+  // ── People development: overview of the team, or one person's full profile (?staff=)
+  async people({ f, t, locale, sp }) {
+    const p = f.period.current;
+    const dt0 = dt(p.from);
+    const dt1 = dt(p.to);
+    const staffId = typeof sp?.staff === "string" ? sp.staff : null;
+    if (staffId) {
+      const s = await db.staff.findFirst({
+        where: { AND: [{ id: staffId }, await staffWhere()] },
+        include: {
+          assignments: { where: { endDate: null }, include: { store: true } },
+          assessments: { orderBy: { date: "desc" }, include: { scores: { include: { criterion: true } } } },
+          developmentGoals: { orderBy: [{ status: "asc" }, { targetDate: "asc" }] },
+          trainingRecords: { orderBy: { date: "desc" } },
+          coachingRecords: { orderBy: { date: "desc" } },
+          careerEvents: { orderBy: { date: "desc" } },
+        },
+      });
+      if (!s) return { sections: [], notes: [t("common.forbidden")] };
+      const latest = new Map<string, { name: string; area: string; score: number; date: Date }>();
+      for (const a of s.assessments) for (const x of a.scores) if (!latest.has(x.criterionId)) latest.set(x.criterionId, { name: x.criterion.name, area: x.criterion.area, score: x.score, date: a.date });
+      const D = (v: Date | null | undefined) => (v ? fmtDate(locale, v) : "");
+      const sections: Section[] = [
+          {
+            id: "profile",
+            title: t("people.profile"),
+            columns: [
+              { key: "k", label: t("rep.field"), kind: "text" },
+              { key: "v", label: t("rep.value"), kind: "text" },
+            ],
+            rows: [
+              [t("staff.fullName"), s.fullName],
+              [t("staff.code"), s.employeeCode],
+              [t("staff.position"), s.position ?? ""],
+              [t("sales.store"), s.assignments.map((a) => a.store.name).join(", ")],
+              [t("rep.latestAverage"), s.assessments[0]?.average ? new Intl.NumberFormat(locale === "en" ? "en-GB" : "id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(s.assessments[0].average)) : t("common.na")],
+            ].map(([k, v]) => ({ cells: { k, v } })),
+          },
+          {
+            id: "scores",
+            title: t("people.competency"),
+            columns: [
+              { key: "area", label: t("people.area"), kind: "text" },
+              { key: "name", label: t("people.criteria"), kind: "text" },
+              { key: "score", label: t("rep.score"), kind: "int" },
+              { key: "date", label: t("people.date"), kind: "text" },
+            ],
+            rows: [...latest.values()].map((x) => ({ cells: { area: labelOr(t, `area.${x.area}`, x.area), name: x.name, score: x.score, date: D(x.date) } })),
+          },
+          {
+            id: "assessments",
+            title: t("people.history"),
+            columns: [
+              { key: "date", label: t("people.date"), kind: "text" },
+              { key: "type", label: t("people.type"), kind: "text" },
+              { key: "avg", label: t("rep.average"), kind: "dec2" },
+              { key: "rating", label: t("rep.rating"), kind: "text" },
+              { key: "gaps", label: t("rep.gaps"), kind: "text" },
+            ],
+            rows: s.assessments.map((a) => ({ cells: { date: D(a.date), type: labelOr(t, `people.type${a.type}`, a.type), avg: a.average ? Number(a.average) : null, rating: a.rating ? labelOr(t, `people.rating${a.rating}`, a.rating) : "", gaps: a.gaps ?? "" } })),
+          },
+          {
+            id: "goals",
+            title: t("people.idp"),
+            columns: [
+              { key: "title", label: t("rep.goal"), kind: "text" },
+              { key: "area", label: t("people.area"), kind: "text" },
+              { key: "action", label: t("rep.action"), kind: "text" },
+              { key: "due", label: t("rep.due"), kind: "text" },
+              { key: "status", label: t("common.status"), kind: "text" },
+            ],
+            rows: s.developmentGoals.map((g) => ({ cells: { title: g.title, area: g.area ? labelOr(t, `area.${g.area}`, g.area) : "", action: g.action ?? "", due: D(g.targetDate), status: labelOr(t, `goal.${g.status}`, g.status) } })),
+          },
+          {
+            id: "training",
+            title: t("people.training"),
+            columns: [
+              { key: "date", label: t("people.date"), kind: "text" },
+              { key: "title", label: t("rep.training"), kind: "text" },
+              { key: "provider", label: t("rep.provider"), kind: "text" },
+              { key: "hours", label: t("rep.hours"), kind: "dec1" },
+              { key: "status", label: t("common.status"), kind: "text" },
+            ],
+            rows: s.trainingRecords.map((x) => ({ cells: { date: D(x.date), title: x.title, provider: x.provider ?? "", hours: x.hours ? Number(x.hours) : null, status: labelOr(t, `training.${x.status}`, x.status) } })),
+          },
+          {
+            id: "coaching",
+            title: t("people.coaching"),
+            columns: [
+              { key: "date", label: t("people.date"), kind: "text" },
+              { key: "topic", label: t("rep.topic"), kind: "text" },
+              { key: "follow", label: t("rep.followUp"), kind: "text" },
+              { key: "due", label: t("rep.due"), kind: "text" },
+            ],
+            rows: s.coachingRecords.map((x) => ({ cells: { date: D(x.date), topic: x.topic, follow: x.followUp ?? "", due: D(x.followUpDate) } })),
+          },
+          {
+            id: "career",
+            title: t("people.career"),
+            columns: [
+              { key: "date", label: t("people.date"), kind: "text" },
+              { key: "type", label: t("common.status"), kind: "text" },
+              { key: "change", label: t("rep.change"), kind: "text" },
+            ],
+            rows: s.careerEvents.map((x) => ({ cells: { date: D(x.date), type: labelOr(t, `career.${x.type}`, x.type), change: `${x.fromValue ?? "—"} → ${x.toValue ?? "—"}` } })),
+          },
+      ];
+      for (const sec of sections) if (sec.rows.length === 0) sec.note = t("common.empty");
+      return { title: `${t("rep.k.people")}: ${s.fullName}`, sections, notes: [t("rep.peopleProfileNote")] };
+    }
+    const assigned = await db.staffStoreAssignment.findMany({
+      where: { storeId: { in: f.storeIds }, endDate: null },
+      include: {
+        store: { select: { name: true } },
+        staff: {
+          select: {
+            id: true,
+            fullName: true,
+            position: true,
+            assessments: { orderBy: { date: "desc" }, take: 1, select: { date: true, average: true } },
+            developmentGoals: { where: { status: { in: ["OPEN", "IN_PROGRESS"] } }, select: { id: true } },
+            trainingRecords: { where: { date: { gte: dt0, lte: dt1 } }, select: { status: true, hours: true } },
+            coachingRecords: { where: { date: { gte: dt0, lte: dt1 } }, select: { id: true } },
+          },
+        },
+      },
+      orderBy: { staff: { fullName: "asc" } },
+    });
+    return {
+      sections: [
+        {
+          id: "team",
+          title: t("rep.peopleTeam"),
+          columns: [
+            { key: "name", label: t("staff.fullName"), kind: "text" },
+            { key: "store", label: t("sales.store"), kind: "text" },
+            { key: "position", label: t("staff.position"), kind: "text" },
+            { key: "lastDate", label: t("rep.lastAssessment"), kind: "text" },
+            { key: "avg", label: t("rep.latestAverage"), kind: "dec2" },
+            { key: "goals", label: t("rep.openGoals"), kind: "int" },
+            { key: "training", label: t("rep.trainingsDone"), kind: "int" },
+            { key: "hours", label: t("rep.hours"), kind: "dec1" },
+            { key: "coaching", label: t("rep.coachingSessions"), kind: "int" },
+          ],
+          rows: assigned.map((a) => {
+            const s = a.staff;
+            const done = s.trainingRecords.filter((x) => x.status === "COMPLETED");
+            return {
+              cells: {
+                name: s.fullName,
+                store: a.store.name,
+                position: s.position ?? "",
+                lastDate: s.assessments[0] ? fmtDate(locale, s.assessments[0].date) : "",
+                avg: s.assessments[0]?.average ? Number(s.assessments[0].average) : null,
+                goals: s.developmentGoals.length,
+                training: done.length,
+                hours: done.reduce((x, r) => x + (r.hours ? Number(r.hours) : 0), 0),
+                coaching: s.coachingRecords.length,
+              },
+            };
+          }),
+        },
+      ],
+      notes: [t("rep.peopleNote")],
+    };
+  },
+
+  // ── Discipline cases in the period
+  async discipline({ f, t, locale }) {
+    const p = f.period.current;
+    const cases = await db.disciplineRecord.findMany({
+      where: { storeId: { in: f.storeIds }, date: { gte: dt(p.from), lte: dt(p.to) } },
+      include: { staff: { select: { fullName: true } }, store: { select: { name: true } } },
+      orderBy: { date: "desc" },
+    });
+    return {
+      sections: [
+        {
+          id: "cases",
+          title: t("rep.k.discipline"),
+          columns: [
+            { key: "date", label: t("sales.date"), kind: "text" },
+            { key: "name", label: t("staff.fullName"), kind: "text" },
+            { key: "store", label: t("sales.store"), kind: "text" },
+            { key: "category", label: t("product.category"), kind: "text" },
+            { key: "stage", label: t("common.status"), kind: "text" },
+            { key: "action", label: t("rep.formalAction"), kind: "text" },
+            { key: "due", label: t("rep.due"), kind: "text" },
+            { key: "desc", label: t("common.description"), kind: "text" },
+          ],
+          rows: cases.map((c) => ({
+            cells: {
+              date: fmtDate(locale, c.date),
+              name: c.staff.fullName,
+              store: c.store.name,
+              category: labelOr(t, `dcat.${c.category}`, c.category),
+              stage: labelOr(t, `stage.${c.stage}`, c.stage),
+              action: c.formalAction ? labelOr(t, `formal.${c.formalAction}`, c.formalAction) : "",
+              due: c.followUpDue ? fmtDate(locale, c.followUpDue) : "",
+              desc: c.description.length > 140 ? `${c.description.slice(0, 140)}…` : c.description,
+            },
+          })),
+        },
+      ],
+      notes: [t("rep.disciplineNote")],
     };
   },
 };

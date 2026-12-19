@@ -155,19 +155,21 @@ model Store {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
-  assignments  StaffStoreAssignment[]
-  userAccess   UserStoreAccess[]
-  transactions Transaction[]
-  traffic      DailyTraffic[]
-  targets      SalesTarget[]
-  attendance   AttendanceRecord[]
-  discipline   DisciplineRecord[]
-  checklists   ChecklistRun[]
-  maintenance  MaintenanceRecord[]
-  corrective   CorrectiveAction[]
-  stock        StockMovement[]
-  stockPolicy  StockPolicy[]
-  assessments  Assessment[]
+  assignments   StaffStoreAssignment[]
+  userAccess    UserStoreAccess[]
+  transactions  Transaction[]
+  traffic       DailyTraffic[]
+  targets       SalesTarget[]
+  attendance    AttendanceRecord[]
+  discipline    DisciplineRecord[]
+  checklists    ChecklistRun[]
+  maintenance   MaintenanceRecord[]
+  corrective    CorrectiveAction[]
+  stock         StockMovement[]
+  stockPolicy   StockPolicy[]
+  assessments   Assessment[]
+  salesHistory  SalesHistory[]
+  vmSubmissions VmSubmission[]
 
   @@index([isActive])
   @@map("stores")
@@ -237,6 +239,7 @@ model Category {
   products    Product[]
   saleItems   TransactionItem[]
   targets     SalesTarget[]
+  history     SalesHistory[]
 
   @@map("categories")
 }
@@ -262,9 +265,12 @@ model Product {
   saleItems   TransactionItem[]
   movements   StockMovement[]
   stockPolicy StockPolicy[]
+  brandId     String?           @map("brand_id")
+  brand       Brand?            @relation(fields: [brandId], references: [id])
 
   @@index([categoryId])
   @@index([status])
+  @@index([brandId])
   @@map("products")
 }
 
@@ -846,4 +852,87 @@ model StockPolicy {
 
   @@unique([storeId, productId])
   @@map("inventory")
+}
+
+// ───────────────────────── Batch 2: brand, sales history, visual merchandising ─────────────────────────
+
+/// Brand dimension (Samsonite Original, Black Label, Samsonite Red, American Tourister),
+/// independent of the product-type category.
+model Brand {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String    @unique
+  sortOrder Int       @default(0) @map("sort_order")
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  products  Product[]
+
+  @@map("brands")
+}
+
+/// Sales entered by hand for months before NEXORA held transactions (e.g. last year),
+/// per store x month x category. For a store-month that has any rows here, these
+/// figures replace that store's transactions of the month in every total.
+model SalesHistory {
+  id          String   @id @default(cuid())
+  storeId     String   @map("store_id")
+  store       Store    @relation(fields: [storeId], references: [id])
+  month       DateTime @db.Date // first day of the month
+  categoryId  String   @map("category_id")
+  category    Category @relation(fields: [categoryId], references: [id])
+  netSales    Decimal  @map("net_sales") @db.Decimal(14, 2)
+  invoices    Int?
+  units       Int?
+  createdById String?  @map("created_by_id")
+  updatedById String?  @map("updated_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([storeId, month, categoryId])
+  @@index([month])
+  @@map("sales_history")
+}
+
+enum VmStatus {
+  SUBMITTED
+  APPROVED
+  REVISION
+}
+
+/// A display guideline published by head office (photos + documents as attachments).
+model VmGuide {
+  id          String         @id @default(cuid())
+  title       String
+  description String?
+  dueDate     DateTime?      @map("due_date") @db.Date
+  isActive    Boolean        @default(true) @map("is_active")
+  createdById String?        @map("created_by_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  submissions VmSubmission[]
+
+  @@index([createdAt])
+  @@map("vm_guides")
+}
+
+/// A store's photos of its display for a guideline, reviewed by head office.
+model VmSubmission {
+  id            String    @id @default(cuid())
+  guideId       String    @map("guide_id")
+  guide         VmGuide   @relation(fields: [guideId], references: [id])
+  storeId       String    @map("store_id")
+  store         Store     @relation(fields: [storeId], references: [id])
+  note          String?
+  status        VmStatus  @default(SUBMITTED)
+  reviewNote    String?   @map("review_note")
+  submittedById String?   @map("submitted_by_id")
+  reviewedById  String?   @map("reviewed_by_id")
+  reviewedAt    DateTime? @map("reviewed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([guideId])
+  @@index([storeId])
+  @@map("vm_submissions")
 }

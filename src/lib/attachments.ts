@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { UserError } from "@/lib/action";
 
-export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024; // DB check allows 4 MB; Vercel caps a request at 4.5 MB
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 /** Magic-number check so a renamed file can't pass as an image/PDF. */

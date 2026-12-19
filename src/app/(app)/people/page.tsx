@@ -9,6 +9,7 @@ import { GAP_BELOW } from "@/lib/ops-rules";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { DemoBadge, EmptyState } from "@/components/ui/States";
 import { SearchBox, UrlSelect } from "@/components/ui/SearchBox";
+import { ExportButtons } from "@/components/analytics/ExportButtons";
 
 export const metadata: Metadata = { title: "People Development" };
 
@@ -51,11 +52,14 @@ export default async function PeoplePage({ searchParams }: PageProps<"/people">)
         subtitle={t("people.subtitle")}
         crumbs={[{ label: t("nav.home"), href: "/" }, { label: t("nav.m08") }]}
         actions={
-          can(user, "people_development", "approve") && (
-            <Link href="/people/criteria" className="btn">
-              {t("people.criteria")}
-            </Link>
-          )
+          <>
+            {can(user, "reports", "export") && <ExportButtons kind="people" qs={`period=year${typeof sp.store === "string" && sp.store ? `&store=${sp.store}` : ""}`} />}
+            {can(user, "people_development", "approve") && (
+              <Link href="/people/criteria" className="btn">
+                {t("people.criteria")}
+              </Link>
+            )}
+          </>
         }
       />
       <div className="panel overflow-hidden">

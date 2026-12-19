@@ -23,18 +23,22 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
   const tab = sp.tab === "analytics" ? "analytics" : "master";
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const cat = typeof sp.cat === "string" && sp.cat ? sp.cat : undefined;
+  const brand = typeof sp.brand === "string" && sp.brand ? sp.brand : undefined;
   const status: ProductStatus | undefined =
     sp.status === "INACTIVE" || sp.status === "DISCONTINUED" ? sp.status : sp.status === "all" ? undefined : "ACTIVE";
   const page = Math.max(1, Number(sp.page) || 1);
 
-  const categories = await db.category.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
+  const [categories, brands] = await Promise.all([
+    db.category.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+    db.brand.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }),
+  ]);
   const header = (
     <PageHeader
       num="06"
       title={t("nav.m06")}
       subtitle={t("product.subtitle")}
       crumbs={[{ label: t("nav.home"), href: "/" }, { label: t("nav.m06") }]}
-      actions={tab === "master" && can(user, "product", "create") && <ProductForm categories={categories} />}
+      actions={tab === "master" && can(user, "product", "create") && <ProductForm categories={categories} brands={brands} />}
     />
   );
   const tabs = (
@@ -60,10 +64,11 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
   const where = {
     status,
     categoryId: cat,
+    brandId: brand === "none" ? null : brand,
     ...(q ? { OR: [{ sku: { contains: q, mode: "insensitive" as const } }, { name: { contains: q, mode: "insensitive" as const } }] } : {}),
   };
   const [products, total] = await Promise.all([
-    db.product.findMany({ where, include: { category: true }, orderBy: [{ category: { sortOrder: "asc" } }, { sku: "asc" }], skip: (page - 1) * PAGE, take: PAGE }),
+    db.product.findMany({ where, include: { category: true, brand: { select: { name: true } } }, orderBy: [{ category: { sortOrder: "asc" } }, { sku: "asc" }], skip: (page - 1) * PAGE, take: PAGE }),
     db.product.count({ where }),
   ]);
   const canEdit = can(user, "product", "edit");
@@ -93,6 +98,11 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
             options={[{ value: "", label: `${t("product.category")}: ${t("common.all")}` }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
           />
           <UrlSelect
+            param="brand"
+            label={t("brand.label")}
+            options={[{ value: "", label: `${t("brand.label")}: ${t("common.all")}` }, ...brands.map((b) => ({ value: b.id, label: b.name })), { value: "none", label: t("brand.none") }]}
+          />
+          <UrlSelect
             param="status"
             label={t("common.status")}
             options={[
@@ -118,6 +128,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                   <th>{t("product.sku")}</th>
                   <th>{t("product.name")}</th>
                   <th>{t("product.category")}</th>
+                  <th>{t("brand.label")}</th>
                   <th className="num">{t("product.unitPrice")}</th>
                   <th>{t("common.status")}</th>
                   <th className="text-right">{t("common.actions")}</th>
@@ -131,6 +142,7 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                       <span className="font-semibold">{p.name}</span> {p.isDemo && <DemoBadge />}
                     </td>
                     <td>{p.category.name}</td>
+                    <td className="text-muted">{p.brand?.name ?? "—"}</td>
                     <td className="num">{fmtMoney(locale, p.unitPrice.toString())}</td>
                     <td>
                       <span className={`badge ${STATUS_BADGE[p.status]}`}>{t(`product.status${p.status}`)}</span>
@@ -140,11 +152,13 @@ export default async function ProductsPage({ searchParams }: PageProps<"/product
                         {canEdit && (
                           <ProductForm
                             categories={categories}
+                            brands={brands}
                             product={{
                               id: p.id,
                               sku: p.sku,
                               name: p.name,
                               categoryId: p.categoryId,
+                              brandId: p.brandId ?? "",
                               description: p.description ?? "",
                               unitPrice: p.unitPrice.toString(),
                               status: p.status,

@@ -65,7 +65,8 @@ export function UrlDate({ param, label, type = "date", max }: { param: string; l
 }
 
 /** Select bound to a URL param (e.g. ?status=active). */
-export function UrlSelect({ param, options, label }: { param: string; options: { value: string; label: string }[]; label: string }) {
+/** `fallback`: the value the page uses when the URL has none (so the select shows it). */
+export function UrlSelect({ param, options, label, fallback }: { param: string; options: { value: string; label: string }[]; label: string; fallback?: string }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -73,7 +74,7 @@ export function UrlSelect({ param, options, label }: { param: string; options: {
     <select
       className="input w-auto"
       aria-label={label}
-      value={sp.get(param) ?? ""}
+      value={sp.get(param) ?? fallback ?? ""}
       onChange={(e) => {
         const next = new URLSearchParams(sp.toString());
         if (e.target.value) next.set(param, e.target.value);

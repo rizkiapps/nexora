@@ -85,6 +85,12 @@ export function toPdf(
   for (const s of r.sections) {
     sectionTitle(s.title);
     const body = [...s.rows, ...(s.total ? [{ ...s.total, strong: true }] : [])];
+    if (body.length === 0) {
+      // An empty section shows its note (e.g. "No data") instead of a bare header row.
+      doc.setFont("helvetica", "italic").setFontSize(9).setTextColor(110, 110, 125).text(pdfSafe(s.note ?? "-"), M, y + 3);
+      y += 10;
+      continue;
+    }
     autoTable(doc, {
       startY: y,
       margin: { left: M, right: M, top: 14 },

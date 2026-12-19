@@ -3,7 +3,10 @@ import { requirePermission } from "@/lib/auth/current";
 import { getT } from "@/lib/i18n/server";
 import { resolveFilter } from "@/lib/kpi/filter";
 import { snapshot, trend } from "@/lib/kpi/report";
-import { salesTargets } from "@/lib/kpi/engine";
+import { ratioTargets, salesTargets } from "@/lib/kpi/engine";
+import { diagnose } from "@/lib/kpi/diagnosis";
+import { daysBetween } from "@/lib/kpi/periods";
+import { DiagnosisCard } from "@/components/analytics/DiagnosisCard";
 import { achievement, computeKpis, growth } from "@/lib/kpi/formulas";
 import { fmtNum, fmtPct, fmtRange, fmtRp, fmtRpCompact } from "@/lib/kpi/format";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -21,7 +24,9 @@ export default async function KpiPage({ searchParams }: PageProps<"/kpi">) {
   const { t, locale } = await getT();
   const f = await resolveFilter(await searchParams, "month");
   const p = f.period;
-  const [s, series, storeTargets] = await Promise.all([snapshot(f), trend(f, locale), salesTargets(f.storeIds, p.current, f.proration)]);
+  const [s, series, storeTargets, rt] = await Promise.all([snapshot(f), trend(f, locale), salesTargets(f.storeIds, p.current, f.proration), ratioTargets(f.storeIds, p.current)]);
+  const remainingDays = p.full.to > p.current.to ? daysBetween({ from: p.current.to, to: p.full.to }) - 1 : 0;
+  const diagnosis = diagnose({ cur: s.cur, ly: s.ly, targets: { net: s.target, scr: rt.scr, upt: rt.upt, atv: rt.atv }, remainingDays });
   const na = t("common.na");
 
   const rows: Row[] = [
@@ -104,6 +109,8 @@ export default async function KpiPage({ searchParams }: PageProps<"/kpi">) {
           <TrendChart data={series} height={320} />
         </Card>
       </div>
+
+      <DiagnosisCard items={diagnosis} locale={locale} t={t} className="mb-5" />
 
       <Card title={t("kpi.storeComparison")}>
         <div className="overflow-x-auto">

@@ -26,6 +26,8 @@ const CATEGORIES = [
 ];
 
 async function seedAccessControl() {
+  // Permissions that exist before this run; anything created now is new in this release.
+  const before = new Set((await db.permission.findMany()).map((p) => `${p.resource}:${p.action}`));
   for (const resource of RESOURCES) {
     for (const action of ACTIONS) {
       await db.permission.upsert({ where: { resource_action: { resource, action } }, update: {}, create: { resource, action } });
@@ -46,6 +48,12 @@ async function seedAccessControl() {
     if (existing === 0) {
       const ids = [...new Set(DEFAULT_ROLE_PERMISSIONS[code])].map((c) => permId.get(c)).filter(Boolean) as string[];
       await db.rolePermission.createMany({ data: ids.map((permissionId) => ({ roleId: role.id, permissionId })) });
+    } else if (before.size > 0) {
+      // Existing role: grant only permissions that are new in this release (new modules),
+      // so a Super Admin's edits to older permissions are never undone.
+      const fresh = [...new Set(DEFAULT_ROLE_PERMISSIONS[code])].filter((c) => !before.has(c));
+      const ids = fresh.map((c) => permId.get(c)).filter(Boolean) as string[];
+      if (ids.length) await db.rolePermission.createMany({ data: ids.map((permissionId) => ({ roleId: role.id, permissionId })), skipDuplicates: true });
     }
   }
   console.log(`✓ ${perms.length} permissions, ${ROLE_CODES.length} roles`);
@@ -63,6 +71,20 @@ async function seedCategories() {
     await db.category.upsert({ where: { code: c.code }, update: {}, create: { ...c, sortOrder: i + 1 } });
   }
   console.log(`✓ ${CATEGORIES.length} categories`);
+}
+
+const BRANDS = [
+  { code: "SAMSONITE", name: "Samsonite Original" },
+  { code: "BLACK_LABEL", name: "Samsonite Black Label" },
+  { code: "RED", name: "Samsonite Red" },
+  { code: "AT", name: "American Tourister" },
+];
+
+async function seedBrands() {
+  for (const [i, b] of BRANDS.entries()) {
+    await db.brand.upsert({ where: { code: b.code }, update: {}, create: { ...b, sortOrder: i + 1 } });
+  }
+  console.log(`✓ ${BRANDS.length} brands`);
 }
 
 async function seedAdmin() {
@@ -158,6 +180,7 @@ async function main() {
   await seedAccessControl();
   await seedSettings();
   await seedCategories();
+  await seedBrands();
   await seedAdmin();
   await seedOpsConfig(db);
   // Demo data never goes into a production deployment, whatever the variables say

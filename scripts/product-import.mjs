@@ -12,6 +12,8 @@ import ExcelJS from "exceljs";
 
 const CAT_NAME = { TRAVEL: "Travel Collection", BEYOND: "Beyond Travel", BUSINESS: "Business", LADIES: "Ladies", ACCESSORIES: "Accessories Collection", RED: "Samsonite Red" };
 const BRAND = { ACR: "American Tourister", SSO: "Samsonite", SLR: "Samsonite Red" };
+// Master brand code → NEXORA brand code (brands table).
+const BRAND_CODE = { ACR: "AT", SSO: "SAMSONITE", SLR: "RED" };
 const val = (x) => (x && typeof x === "object" ? (x.result ?? x.text ?? null) : x);
 
 export function proposeCategory(r) {
@@ -82,6 +84,7 @@ async function doImport(src, envFile, apply) {
   const c = new pg.Client({ connectionString: url });
   await c.connect();
   const cats = new Map((await c.query("select id, name from categories")).rows.map((x) => [x.name.toLowerCase(), x.id]));
+  const brandIds = new Map((await c.query("select id, code from brands")).rows.map((x) => [x.code, x.id]));
   const problems = [];
   const skuRe = /^[A-Za-z0-9._/*+-]+$/;
   const seen = new Set();
@@ -97,7 +100,7 @@ async function doImport(src, envFile, apply) {
       seen.add(sku);
       const name = (r.desc || `${BRAND[r.brand] ?? r.brand} ${r.line} ${sku}`).slice(0, 160);
       const description = [BRAND[r.brand] ?? r.brand, r.line, r.ean && `EAN ${r.ean}`, r.material && `Material ${r.material}`].filter(Boolean).join(" · ").slice(0, 1000);
-      ok.push({ sku, name, catId, price: r.rrp, description });
+      ok.push({ sku, name, catId, price: r.rrp, description, brandId: brandIds.get(BRAND_CODE[r.brand]) ?? null });
     }
   }
   const existing = new Set((await c.query("select sku from products")).rows.map((x) => x.sku));
@@ -107,10 +110,11 @@ async function doImport(src, envFile, apply) {
     await c.query("BEGIN");
     for (const p of ok) {
       await c.query(
-        `INSERT INTO products (id, sku, name, category_id, description, unit_price, status, is_demo, created_at, updated_at)
-         VALUES ('imp_' || substr(md5(random()::text || $1), 1, 22), $1, $2, $3, $4, $5, 'ACTIVE', false, now(), now())
-         ON CONFLICT (sku) DO UPDATE SET name = EXCLUDED.name, category_id = EXCLUDED.category_id, description = EXCLUDED.description, unit_price = EXCLUDED.unit_price, updated_at = now()`,
-        [p.sku, p.name, p.catId, p.description, p.price],
+        `INSERT INTO products (id, sku, name, category_id, description, unit_price, brand_id, status, is_demo, created_at, updated_at)
+         VALUES ('imp_' || substr(md5(random()::text || $1), 1, 22), $1, $2, $3, $4, $5, $6, 'ACTIVE', false, now(), now())
+         ON CONFLICT (sku) DO UPDATE SET name = EXCLUDED.name, category_id = EXCLUDED.category_id, description = EXCLUDED.description, unit_price = EXCLUDED.unit_price,
+           brand_id = COALESCE(EXCLUDED.brand_id, products.brand_id), updated_at = now()`,
+        [p.sku, p.name, p.catId, p.description, p.price, p.brandId],
       );
     }
     await c.query(

@@ -9,6 +9,7 @@ import { getSettings } from "@/lib/settings";
 import { dateFromIso, daysOfMonth, isoDate, isYearMonth, todayInTz } from "@/lib/dates";
 import { breakOverrun } from "@/lib/ops-rules";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ExportButtons } from "@/components/analytics/ExportButtons";
 import { DemoBadge, EmptyState } from "@/components/ui/States";
 import { Tabs } from "@/components/ui/Tabs";
 import { UrlDate, UrlSelect } from "@/components/ui/SearchBox";
@@ -30,9 +31,26 @@ export default async function DisciplinePage({ searchParams }: PageProps<"/disci
   const stores = await db.store.findMany({ where: { id: storeFilter, isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true } });
   const storeId = typeof sp.store === "string" && stores.some((s) => s.id === sp.store) ? sp.store : stores[0]?.id;
 
+  // Downloads follow the store and month on screen (cases: the whole year so far).
+  const exportMonth = typeof sp.month === "string" && isYearMonth(sp.month) ? sp.month : today.slice(0, 7);
+  const monthEnd = new Date(Date.UTC(Number(exportMonth.slice(0, 4)), Number(exportMonth.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const exportQs = `${storeId ? `store=${storeId}&` : ""}${tab === "cases" ? "period=year" : `period=month&date=${monthEnd < today ? monthEnd : today}`}`;
   const header = (
     <>
-      <PageHeader num="09" title={t("nav.m09")} subtitle={t("discipline.subtitle")} crumbs={[{ label: t("nav.home"), href: "/" }, { label: t("nav.m09") }]} />
+      <PageHeader
+        num="09"
+        title={t("nav.m09")}
+        subtitle={t("discipline.subtitle")}
+        crumbs={[{ label: t("nav.home"), href: "/" }, { label: t("nav.m09") }]}
+        actions={
+          can(user, "reports", "export") && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px] text-muted">{t(tab === "cases" ? "rep.k.discipline" : "rep.k.attendance")}:</span>
+              <ExportButtons kind={tab === "cases" ? "discipline" : "attendance"} qs={exportQs} compact />
+            </div>
+          )
+        }
+      />
       <Tabs
         base="/discipline"
         current={tab}

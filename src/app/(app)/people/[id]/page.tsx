@@ -12,6 +12,8 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/analytics/Kpi";
 import { DemoBadge } from "@/components/ui/States";
 import { AssessmentForm, CareerForm, CoachingForm, GoalForm, TrainingForm } from "../PeopleForms";
+import { PeoplePhotos } from "../PeoplePhotos";
+import { ExportButtons } from "@/components/analytics/ExportButtons";
 
 export const metadata: Metadata = { title: "People Development" };
 
@@ -45,6 +47,27 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
     for (const s of a.scores) if (!latest.has(s.criterionId)) latest.set(s.criterionId, { score: s.score, date: a.date, name: s.criterion.name, area: s.criterion.area, comment: s.comment });
   const byArea = new Map<string, { name: string; score: number; date: Date; comment: string | null }[]>();
   for (const v of latest.values()) (byArea.get(v.area) ?? byArea.set(v.area, []).get(v.area)!).push(v);
+  // Documentation: general photos of the person plus those linked to a training or coaching.
+  const trainingIds = staff.trainingRecords.map((x) => x.id);
+  const coachingIds = staff.coachingRecords.map((x) => x.id);
+  const atts = await db.attachment.findMany({
+    where: { OR: [{ entity: "people", entityId: staff.id }, { entity: "training", entityId: { in: trainingIds } }, { entity: "coaching", entityId: { in: coachingIds } }] },
+    select: { id: true, entity: true, entityId: true, filename: true, mime: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+  const trainingTitle = new Map(staff.trainingRecords.map((x) => [x.id, `${t("people.training")}: ${x.title}`]));
+  const coachingTitle = new Map(staff.coachingRecords.map((x) => [x.id, `${t("people.coaching")}: ${x.topic} (${fmtDate(locale, x.date)})`]));
+  const photoItems = atts.map((a) => ({
+    id: a.id,
+    filename: a.filename,
+    mime: a.mime,
+    label: a.entity === "training" ? (trainingTitle.get(a.entityId) ?? a.filename) : a.entity === "coaching" ? (coachingTitle.get(a.entityId) ?? a.filename) : t("photo.general"),
+    date: fmtDate(locale, a.createdAt),
+  }));
+  const photoLinks = [
+    ...staff.trainingRecords.map((x) => ({ value: `training:${x.id}`, label: trainingTitle.get(x.id)! })),
+    ...staff.coachingRecords.map((x) => ({ value: `coaching:${x.id}`, label: coachingTitle.get(x.id)! })),
+  ];
   const prevAvg = staff.assessments[1]?.average ? Number(staff.assessments[1].average) : null;
   const lastAvg = staff.assessments[0]?.average ? Number(staff.assessments[0].average) : null;
 
@@ -61,6 +84,7 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
             <Link href={`/staff/${staff.id}`} className="btn">
               {t("people.profile")}
             </Link>
+            {can(user, "reports", "export") && <ExportButtons kind="people" qs={`staff=${staff.id}&period=year`} compact />}
           </>
         }
       />
@@ -259,6 +283,10 @@ export default async function PersonPage({ params }: PageProps<"/people/[id]">) 
           )}
         </Card>
       </div>
+
+      <Card title={t("photo.title")} className="mt-5">
+        <PeoplePhotos staffId={staff.id} items={photoItems} links={photoLinks} canAdd={canCreate} canDelete={canEdit} />
+      </Card>
     </>
   );
 }

@@ -80,12 +80,68 @@ export async function setCategoryActive(id: string, active: boolean): Promise<Ac
   });
 }
 
+// ───────────── Brands ─────────────
+// Managed with the category permissions (same master-data owners).
+
+const BrandSchema = z.object({
+  name: reqStr(80),
+  code: optStr(30),
+  sortOrder: z.preprocess((v) => (v === "" || v == null ? 0 : Number(v)), z.number().int().min(0).max(9999)),
+});
+const BRAND_UNIQUE = { code: ["code", "brand.dupName"], name: ["name", "brand.dupName"] } as Record<string, [string, string]>;
+
+export async function createBrand(_: ActionResult | undefined, fd: FormData): Promise<ActionResult> {
+  return runAction(async () => {
+    const u = await assertPermission("category", "create");
+    const d = BrandSchema.parse(formObject(fd));
+    const ip = await requestIp();
+    const b = await db.$transaction(async (tx) => {
+      const b = await tx.brand.create({ data: { name: d.name, code: (d.code ?? codeFromName(d.name)).toUpperCase(), sortOrder: d.sortOrder } });
+      await audit(tx, { userId: u.id, action: "CREATE", entity: "brand", entityId: b.id, after: b, ip });
+      return b;
+    });
+    revalidatePath("/categories");
+    return { ok: true, id: b.id };
+  }, BRAND_UNIQUE);
+}
+
+export async function updateBrand(id: string, _: ActionResult | undefined, fd: FormData): Promise<ActionResult> {
+  return runAction(async () => {
+    const u = await assertPermission("category", "edit");
+    const d = BrandSchema.parse(formObject(fd));
+    const ip = await requestIp();
+    await db.$transaction(async (tx) => {
+      const before = await tx.brand.findUniqueOrThrow({ where: { id } });
+      const after = await tx.brand.update({ where: { id }, data: { name: d.name, code: d.code?.toUpperCase() ?? before.code, sortOrder: d.sortOrder } });
+      await audit(tx, { userId: u.id, action: "UPDATE", entity: "brand", entityId: id, before, after, ip });
+    });
+    revalidatePath("/categories");
+    revalidatePath("/products");
+    return { ok: true, id };
+  }, BRAND_UNIQUE);
+}
+
+export async function setBrandActive(id: string, active: boolean): Promise<ActionResult> {
+  return runAction(async () => {
+    const u = await assertPermission("category", "delete");
+    const ip = await requestIp();
+    await db.$transaction(async (tx) => {
+      const before = await tx.brand.findUniqueOrThrow({ where: { id } });
+      const after = await tx.brand.update({ where: { id }, data: { isActive: active } });
+      await audit(tx, { userId: u.id, action: active ? "ACTIVATE" : "DEACTIVATE", entity: "brand", entityId: id, before, after, ip });
+    });
+    revalidatePath("/categories");
+    return { ok: true, id };
+  });
+}
+
 // ───────────── Products ─────────────
 
 const ProductSchema = z.object({
   sku: reqStr(40).refine(isValidSku, "product.skuFormat"),
   name: reqStr(160),
   categoryId: reqStr(40),
+  brandId: optStr(40),
   description: optStr(1000),
   unitPrice: z.preprocess((v) => parsePrice(String(v ?? "")), z.number({ error: "product.priceInvalid" }).min(0, "product.priceInvalid")),
   status: z.enum(["ACTIVE", "INACTIVE", "DISCONTINUED"]).default("ACTIVE"),
@@ -105,7 +161,7 @@ export async function createProduct(_: ActionResult | undefined, fd: FormData): 
     await assertCategoryUsable(d.categoryId);
     const ip = await requestIp();
     const p = await db.$transaction(async (tx) => {
-      const p = await tx.product.create({ data: { ...d, sku: d.sku.toUpperCase() } });
+      const p = await tx.product.create({ data: { ...d, sku: d.sku.toUpperCase(), brandId: d.brandId ?? null } });
       await audit(tx, { userId: u.id, action: "CREATE", entity: "product", entityId: p.id, after: p, ip });
       return p;
     });
@@ -124,7 +180,7 @@ export async function updateProduct(id: string, _: ActionResult | undefined, fd:
     await db.$transaction(async (tx) => {
       const after = await tx.product.update({
         where: { id },
-        data: { ...d, sku: d.sku.toUpperCase(), description: d.description ?? null },
+        data: { ...d, sku: d.sku.toUpperCase(), description: d.description ?? null, brandId: d.brandId ?? null },
       });
       await audit(tx, { userId: u.id, action: "UPDATE", entity: "product", entityId: id, before, after, ip });
     });
