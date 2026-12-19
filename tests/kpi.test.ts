@@ -184,21 +184,3 @@ describe("KPI diagnosis", () => {
     expect(diagnose({ cur: noTraffic, ly: noTraffic, targets: { net: null, scr: 15, upt: null, atv: null }, remainingDays: 0 }).some((x) => x.kpi === "scr")).toBe(false);
   });
 });
-
-describe("staff next actions", () => {
-  it("names the figure behind each action", async () => {
-    const { staffActions } = await import("@/lib/staff-actions");
-    const m = staffActions(
-      [
-        { staffId: "a", net: 120, invoices: 10, units: 20, target: 100 },
-        { staffId: "b", net: 40, invoices: 10, units: 10, target: 100 },
-        { staffId: "c", net: 0, invoices: 0, units: 0, target: null },
-      ],
-      { paceWarnPct: 90, remainingDays: 4 },
-    );
-    expect(m.get("a")!.map((x) => x.key)).toEqual(["staffa.achieved"]);
-    expect(m.get("b")!.map((x) => x.key)).toEqual(["staffa.behind", "staffa.upt", "staffa.atv"]);
-    expect(m.get("b")![0].vars.perDay).toBe(15); // (100 − 40) / 4 days
-    expect(m.get("c")!.map((x) => x.key)).toEqual(["staffa.noSales"]);
-  });
-});

@@ -23,7 +23,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Input penjualan", short_name: "Penjualan", url: "/sales/new", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Executive Dashboard", short_name: "Dashboard", url: "/", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Reports & Business Insights", short_name: "Laporan", url: "/reports", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "KPI & Performance Analytics", short_name: "KPI", url: "/kpi", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }

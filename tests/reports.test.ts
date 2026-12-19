@@ -158,7 +158,7 @@ describe("report access", () => {
     const p = new Set(["reports:view", "kpi:view"]);
     expect(canUseReport(p, "stores", "view")).toBe(true);
     expect(canUseReport(p, "stores", "export")).toBe(false);
-    expect(canUseReport(p, "inventory", "view")).toBe(false);
+    expect(canUseReport(p, "sales", "view")).toBe(false);
     expect(canUseReport(new Set(["kpi:view", "reports:export"]), "stores", "export")).toBe(true);
   });
 });

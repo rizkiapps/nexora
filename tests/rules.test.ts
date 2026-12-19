@@ -91,9 +91,9 @@ describe("i18n", () => {
   it("has every key in both languages", () => {
     expect(Object.keys(DICTS.en).sort()).toEqual(Object.keys(DICTS.id).sort());
   });
-  it("keeps the module names identical in both languages (spec: 12 + Customer Intelligence & Visual Merchandising)", () => {
+  it("keeps the module names identical in both languages (5 modules approved by management)", () => {
     for (const m of MODULES) expect(DICTS.en[m.label]).toBe(DICTS.id[m.label]);
-    expect(MODULES).toHaveLength(14);
+    expect(MODULES.map((m) => m.href)).toEqual(["/", "/sales", "/kpi", "/categories", "/products"]);
   });
   it("interpolates variables", () => {
     expect(translator("en")("soon.title", { n: 3 })).toBe("This module is built in Phase 3");
@@ -144,50 +144,5 @@ describe("sales history import rules", () => {
       [6, "history.badNet"],
       [7, "history.duplicate"],
     ]);
-  });
-});
-
-describe("customer phone masking", () => {
-  it("keeps only the prefix and last digits", async () => {
-    const { maskPhone } = await import("@/lib/privacy");
-    expect(maskPhone("081234567890")).toBe("0812•••••890");
-    expect(maskPhone("+62 812 3456 789")).toBe("+628••••••789");
-    expect(maskPhone("12345")).toBe("•••45");
-    expect(maskPhone(null)).toBeNull();
-  });
-});
-
-describe("customer insights", () => {
-  it("flags low capture and compares spend between customer types", async () => {
-    const { customerInsights } = await import("@/lib/customer-insights");
-    const i = customerInsights({
-      invoices: 100,
-      withCountry: 40,
-      withPhone: 10,
-      customers: 20,
-      newCustomers: 15,
-      repeaters: 3,
-      types: [
-        { type: "LOCAL", invoices: 30, net: 30_000_000 },
-        { type: "INTERNATIONAL_TOURIST", invoices: 10, net: 20_000_000 },
-        { type: "EXPAT", invoices: 2, net: 9_000_000 },
-      ],
-      topForeign: { country: "SG", growth: 12.5 },
-    });
-    expect(i.map((x) => x.key)).toEqual(["ci.lowCapture", "ci.lowPhone", "ci.newVsReturning", "ci.repeat", "ci.atvGap", "ci.topForeignGrowth"]);
-    expect(i.find((x) => x.key === "ci.atvGap")!.vars).toMatchObject({ hi: "INTERNATIONAL_TOURIST", lo: "LOCAL", x: 2 }); // EXPAT ignored (< 5 invoices)
-    expect(customerInsights({ invoices: 0, withCountry: 0, withPhone: 0, customers: 0, newCustomers: 0, repeaters: 0, types: [], topForeign: null })).toEqual([]);
-  });
-});
-
-describe("visual merchandising states", () => {
-  it("uses the latest submission, else pending / overdue by due date", async () => {
-    const { storeState, summarize } = await import("@/lib/vm-rules");
-    expect(storeState({ status: "APPROVED" }, "2026-12-01", "2026-12-19")).toBe("APPROVED");
-    expect(storeState({ status: "REVISION" }, null, "2026-12-19")).toBe("REVISION");
-    expect(storeState(null, "2026-12-20", "2026-12-19")).toBe("PENDING");
-    expect(storeState(null, "2026-12-18", "2026-12-19")).toBe("OVERDUE");
-    expect(storeState(null, null, "2026-12-19")).toBe("PENDING");
-    expect(summarize(["APPROVED", "APPROVED", "PENDING", "REVISION"])).toMatchObject({ APPROVED: 2, PENDING: 1, REVISION: 1, total: 4, donePct: 50 });
   });
 });

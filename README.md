@@ -172,6 +172,13 @@ All figures come from `src/lib/kpi/` and are computed in PostgreSQL from saved r
 - New permissions `visual_merchandising`, `knowledge`. The seed grants permissions that are new in a release to existing roles, without touching older ones. Attachments may be up to 4 MB.
 - Phones: store and date filter on one row (calendar button); the "MODUL" heading was removed from the menu.
 
+### Scope cut (19 December 2026): only modules approved by management
+Management approved only these, so the code of every other module was removed (it stays in git history, commit `1d84836`):
+- **Modules**: 01 Executive Dashboard, 02 Sales Management, 03 KPI & Performance Analytics, 04 Category Management, 05 Product Intelligence.
+- **Administration**: Store Management, Staff Directory, User Management, Settings.
+- **Removed**: LFL page, Staff Performance, People Development, Discipline & Attendance, Store Operations, Inventory Intelligence, Report Center page, Customer Intelligence, Visual Merchandising, Notification Center, Audit log page, About Samsonite, attachment uploads. Excel/PDF export stays for the executive, stores, sales, categories and products reports.
+- **Untouched on purpose**: the database (tables, data, migrations, permissions). Audit rows are still written for every change, and sales still post stock movements, so a module can be brought back without losing history. Some Batch 2 notes above describe removed modules.
+
 ### Data integrity rules (enforced in the database)
 - `audit_logs` is append-only: a trigger rejects `UPDATE` and `DELETE`.
 - Stores, staff, categories and products are **deactivated, never deleted**; foreign keys have no cascade, so a store or category with history cannot be removed.

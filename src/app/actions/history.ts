@@ -17,7 +17,7 @@ import { parseHistoryRows, parseMoneyCell, type HistoryIssue } from "@/lib/histo
 const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
 function revalidateAnalytics() {
-  for (const p of ["/categories", "/lfl", "/kpi", "/", "/reports", "/notifications"]) revalidatePath(p);
+  for (const p of ["/categories", "/kpi", "/"]) revalidatePath(p);
 }
 
 /** Save the store × year grid: one net-sales cell per month × category. Blank = remove. */

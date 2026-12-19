@@ -12,7 +12,6 @@ import { hashPassword, passwordProblems } from "../src/lib/auth/password";
 import { ACTIONS, DEFAULT_ROLE_PERMISSIONS, RESOURCES, ROLE_CODES, ROLE_META } from "../src/lib/permissions";
 import { DEFAULT_SETTINGS } from "../src/lib/settings-defaults";
 import { seedDemoSales } from "./seed-demo-sales";
-import { seedDemoOps, seedOpsConfig } from "./seed-ops";
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
@@ -182,7 +181,6 @@ async function main() {
   await seedCategories();
   await seedBrands();
   await seedAdmin();
-  await seedOpsConfig(db);
   // Demo data never goes into a production deployment, whatever the variables say
   // (a stray local .env once turned it on there).
   const production = process.env.VERCEL_ENV === "production";
@@ -190,7 +188,6 @@ async function main() {
   if (process.env.SEED_DEMO_DATA === "true" && !production) {
     await seedDemo();
     await seedDemoSales(db);
-    await seedDemoOps(db);
   }
 }
 

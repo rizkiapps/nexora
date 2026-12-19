@@ -69,9 +69,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
         </div>
         <div className="flex flex-col justify-center gap-1">
           <div className="text-[12px] font-bold uppercase tracking-[0.1em] text-muted">{t("kpi.lflGrowth")}</div>
-          <Link href={link("/lfl")} className="text-[26px] font-semibold tabular-nums hover:underline">
+          <div className="text-[26px] font-semibold tabular-nums">
             {s.lfl.growth === null ? <span className="text-faint">N/A</span> : `${s.lfl.growth > 0 ? "+" : ""}${s.lfl.growth.toFixed(1)}%`}
-          </Link>
+          </div>
           <div className="text-[12px] text-muted">{t("kpi.lflStores", { n: s.lfl.comparable, total: s.lfl.stores.length })}</div>
         </div>
       </section>
@@ -133,7 +133,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/">) {
           />
         </Card>
         {can(user, "staff_performance", "view") && (
-          <Card title={t("kpi.staffSummary")} action={<Link href={link("/staff-performance")} className="text-[12px] font-semibold text-sapphire hover:underline">{t("kpi.seeAll")}</Link>}>
+          <Card title={t("kpi.staffSummary")}>
             {staff.length === 0 ? (
               <p className="py-6 text-center text-[13px] text-muted">{t("kpi.noData")}</p>
             ) : (
